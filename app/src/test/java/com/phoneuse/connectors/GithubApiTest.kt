@@ -21,7 +21,7 @@ class GithubApiTest {
     @After fun tearDown() { server.shutdown() }
 
     private fun api(token: String = "github_pat_test") =
-        GithubApi(OkHttpClient(), { token }, server.url("/").toString().removeSuffix("/").let { okhttp3.HttpUrl.get(it) })
+        GithubApi(OkHttpClient(), { token }, server.url("/"))
 
     @Test fun profileSendsBearerTokenAndParsesAccount() = runBlocking {
         server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"login":"mikael","name":"Mikael"}"""))
