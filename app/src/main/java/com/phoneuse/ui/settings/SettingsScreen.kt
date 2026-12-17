@@ -239,7 +239,7 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
         ) {
-            AccountCard(settings, http, account, scope = scope, onAccountChanged = onAccountChanged, onOpenUsage = onOpenUsage)
+            AccountCard(settings, http, account, scope = scope, resumeTick = resumeTick, onAccountChanged = onAccountChanged, onOpenUsage = onOpenUsage)
 
             Section("AI")
             Group {
@@ -665,6 +665,7 @@ private fun AccountCard(
     http: OkHttpClient,
     account: AccountInfo,
     scope: CoroutineScope,
+    resumeTick: Int,
     onAccountChanged: () -> Unit,
     onOpenUsage: () -> Unit,
 ) {
@@ -672,7 +673,20 @@ private fun AccountCard(
     val context = LocalContext.current
     var loginJob by remember { mutableStateOf<Job?>(null) }
     var loginStage by remember { mutableStateOf<com.phoneuse.auth.PlanLoginStage?>(null) }
+    var loginStartedAtResumeTick by remember { mutableStateOf(resumeTick) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    // When the user returns from the browser without a callback, make that fact visible.
+    // This is only a checkpoint: the listener keeps waiting and may still receive the callback.
+    LaunchedEffect(resumeTick, loginJob, loginStage) {
+        if (
+            loginJob != null &&
+            resumeTick != loginStartedAtResumeTick &&
+            loginStage == com.phoneuse.auth.PlanLoginStage.WAITING_FOR_CALLBACK
+        ) {
+            loginStage = com.phoneuse.auth.PlanLoginStage.APP_RESUMED_WITHOUT_CALLBACK
+        }
+    }
     var keyText by remember(account.mode) { mutableStateOf("") }
     var keySaved by remember(account.mode) { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
@@ -693,6 +707,7 @@ private fun AccountCard(
     // [chosen] null registers a new account; [consent] asks the signed-in account for the plan permission again.
     val startSignIn: (com.phoneuse.auth.PlanRegistration?, Boolean) -> Unit = { chosen, consent ->
         error = null
+        loginStartedAtResumeTick = resumeTick
         loginStage = com.phoneuse.auth.PlanLoginStage.PREPARING_CALLBACK
         loginJob = scope.launch {
             try {
@@ -790,8 +805,16 @@ private fun AccountCard(
                         Text(
                             when (loginStage) {
                                 com.phoneuse.auth.PlanLoginStage.PREPARING_CALLBACK -> tr("Preparing the secure return address…", "안전한 로그인 반환 주소를 준비하고 있어요…")
+                                com.phoneuse.auth.PlanLoginStage.CALLBACK_SERVER_READY -> tr("Local callback server is listening on 127.0.0.1:1455.", "로컬 로그인 반환 서버가 127.0.0.1:1455에서 대기 중이에요.")
                                 com.phoneuse.auth.PlanLoginStage.OPENING_BROWSER -> tr("Opening the system browser…", "시스템 브라우저를 열고 있어요…")
                                 com.phoneuse.auth.PlanLoginStage.WAITING_FOR_CALLBACK -> tr("Approve in the browser, then return here. Waiting for the secure callback…", "브라우저에서 승인한 뒤 여기로 돌아오세요. 안전한 로그인 응답을 기다리고 있어요…")
+                                com.phoneuse.auth.PlanLoginStage.APP_RESUMED_WITHOUT_CALLBACK -> tr("You returned to the app, but the local callback has not arrived yet. The app is still listening.", "앱으로 돌아왔지만 로컬 로그인 응답이 아직 도착하지 않았어요. 앱은 계속 대기 중이에요.")
+                                com.phoneuse.auth.PlanLoginStage.CALLBACK_CONNECTION_RECEIVED -> tr("The browser reached the local server. Checking the request…", "브라우저가 로컬 서버에 연결했어요. 요청을 확인하고 있어요…")
+                                com.phoneuse.auth.PlanLoginStage.CALLBACK_REQUEST_RECEIVED -> tr("A request reached the local server. Checking the OAuth callback…", "로컬 서버에 요청이 도착했어요. OAuth 반환을 확인하고 있어요…")
+                                com.phoneuse.auth.PlanLoginStage.CALLBACK_PATH_REJECTED -> tr("A request reached the local server, but its callback path was not expected.", "로컬 서버에 요청이 도착했지만 반환 경로가 예상한 경로와 달라요.")
+                                com.phoneuse.auth.PlanLoginStage.CALLBACK_STATE_REJECTED -> tr("A request reached the local server, but its security check did not pass.", "로컬 서버에 요청이 도착했지만 보안 검증을 통과하지 못했어요.")
+                                com.phoneuse.auth.PlanLoginStage.CALLBACK_REQUEST_REJECTED -> tr("The local server received a request, but it was not a valid callback.", "로컬 서버가 요청을 받았지만 올바른 로그인 반환이 아니에요.")
+                                com.phoneuse.auth.PlanLoginStage.CALLBACK_TIMED_OUT -> tr("The local callback timed out.", "로컬 로그인 반환 대기 시간이 초과됐어요.")
                                 com.phoneuse.auth.PlanLoginStage.CALLBACK_RECEIVED -> tr("The browser returned. Verifying the sign-in…", "브라우저 응답을 받았어요. 로그인을 확인하고 있어요…")
                                 com.phoneuse.auth.PlanLoginStage.EXCHANGING_CODE -> tr("Confirming authorization with OpenAI…", "OpenAI에 로그인을 확인하고 있어요…")
                                 com.phoneuse.auth.PlanLoginStage.SAVING_SESSION -> tr("Saving the ChatGPT connection…", "ChatGPT 연결을 저장하고 있어요…")
