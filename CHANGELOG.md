@@ -4,6 +4,7 @@ All notable changes to OpenPhoneUse are listed here, newest first. The format fo
 
 ## [Unreleased]
 
+- ChatGPT token handling now stores and respects OpenAI's `earliest_refresh_at` value, deferring refresh until the issuer permits it and returning a retryable error instead of spending a refresh token too early.
 - Hardened ChatGPT sign-in validation: require valid ID-token timing and authorized-party claims, reject duplicate or non-GET loopback callbacks, and fail closed when a successful refresh omits its rotating refresh token or removes plan scope.
 - ChatGPT sign-in now discards a rejected one-time authorization code and starts one fresh browser authorization with the already-issued client ID after `invalid_grant`. A second rejection is surfaced without looping.
 - OpenCode Go and Zen work as an **Other (OpenAI-compatible)** server. A chat request now carries the per-conversation `x-opencode-session` header those gateways require, so it answers instead of failing with `400 MissingSessionID`.

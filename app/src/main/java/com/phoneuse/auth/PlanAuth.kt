@@ -94,6 +94,8 @@ data class PlanTokens(
     val scopes: List<String>,
     val subject: String? = null,
     val email: String? = null,
+    /** Server-provided earliest time at which this refresh token may be used, in Unix seconds. */
+    val earliestRefreshAt: Long? = null,
 ) {
     val canUsePlan: Boolean get() = PlanConfig.PLAN_SCOPE in scopes
 
@@ -229,6 +231,7 @@ class PlanTokenClient(
             scopes = scopes,
             subject = claims.str("sub"),
             email = claims.str("email"),
+            earliestRefreshAt = res.earliestRefreshAt(),
         )
     }
 
@@ -248,6 +251,7 @@ class PlanTokenClient(
             idToken = res.str("id_token") ?: current.idToken,
             expiresAt = tokenExpiry(res),
             scopes = scopeList(res) ?: current.scopes,
+            earliestRefreshAt = res.earliestRefreshAt(),
         )
     }
 
@@ -362,6 +366,19 @@ class PlanTokenClient(
         return value.split(Regex("\\s+")).filter { it.isNotBlank() }
     }
 
+    /**
+     * OpenAI returns earliest_refresh_at as Unix seconds or a date string. A missing or malformed optional
+     * value is treated as absent; callers then retain the normal expiry-based refresh behavior.
+     */
+    private fun JsonObject.earliestRefreshAt(): Long? {
+        val raw = this["earliest_refresh_at"] as? JsonPrimitive ?: return null
+        val value = raw.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        value.toLongOrNull()?.let { return it }
+        value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { return it.toLong() }
+        return runCatching { java.time.Instant.parse(value).epochSecond }.getOrNull()
+            ?: runCatching { java.time.OffsetDateTime.parse(value).toInstant().epochSecond }.getOrNull()
+    }
+
     private fun invalidTokenResponse(english: String, korean: String) =
         AuthException(tr(english, korean), code = INVALID_TOKEN_RESPONSE)
 
@@ -439,7 +456,15 @@ class PlanAuth(
     override suspend fun headers(): Map<String, String> {
         var tokens = store.load() ?: throw ModelException(401, unauthorizedMessage)
         if (!tokens.canUsePlan) throw ModelException(403, NOT_ENABLED, retryable = false)
-        if (tokens.expiresAt - now() <= REFRESH_MARGIN_S) tokens = refreshed(tokens.accessToken, force = false)
+        val currentTime = now()
+        val refreshWindowReached = tokens.expiresAt - currentTime <= REFRESH_MARGIN_S
+        val earliestRefreshReached = tokens.earliestRefreshAt?.let { it <= currentTime } ?: true
+        if (refreshWindowReached && earliestRefreshReached) {
+            tokens = refreshed(tokens.accessToken, force = false)
+        } else if (tokens.expiresAt <= currentTime) {
+            // The access token is expired but OpenAI has not opened its refresh window yet.
+            throw ModelException(null, REFRESH_NOT_READY, retryable = true)
+        }
         // A refresh may return reduced scopes. Never send a request when the new grant no longer permits it.
         if (!tokens.canUsePlan) throw ModelException(403, NOT_ENABLED, retryable = false)
         return mapOf("Authorization" to "Bearer ${tokens.accessToken}")
@@ -484,8 +509,15 @@ class PlanAuth(
     /** Fresh tokens under the tokens lock (the refresh token rotates, so it must never be used twice). */
     private suspend fun refreshed(stale: String, force: Boolean): PlanTokens = TOKENS_LOCK.withLock {
         val current = store.load() ?: throw ModelException(401, unauthorizedMessage)
-        val fresh = current.expiresAt - now() > REFRESH_MARGIN_S
-        if (current.accessToken != stale && fresh) return@withLock current
+        val currentTime = now()
+        val stillValid = current.expiresAt > currentTime
+        val fresh = current.expiresAt - currentTime > REFRESH_MARGIN_S
+        if (current.accessToken != stale && stillValid) return@withLock current
+        val earliest = current.earliestRefreshAt
+        if (earliest != null && earliest > currentTime) {
+            // Even a 401 must not spend a rotating refresh token before the issuer's allowed time.
+            throw ModelException(null, REFRESH_NOT_READY, retryable = true)
+        }
         if (!force && fresh) return@withLock current
         // Cancelling the caller doesn't stop the request and the server rotates anyway: its answer is stored regardless,
         // or the next refresh spends the old token and ends the sign-in as refresh_token_reused.
@@ -531,6 +563,10 @@ class PlanAuth(
         val NOT_ENABLED = tr(
             "ChatGPT plan usage isn't allowed for this sign-in. Sign in again and allow it",
             "이 로그인은 ChatGPT 요금제 사용이 허용되지 않았어요. 다시 로그인해서 허용해 주세요",
+        )
+        private val REFRESH_NOT_READY = tr(
+            "Your ChatGPT access token has expired, but OpenAI has not allowed renewal yet. Try again shortly.",
+            "ChatGPT 액세스 토큰이 만료됐지만 OpenAI에서 아직 갱신을 허용하지 않았어요. 잠시 후 다시 시도해 주세요.",
         )
     }
 }

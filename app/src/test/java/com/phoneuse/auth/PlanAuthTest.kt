@@ -186,6 +186,66 @@ class PlanAuthTest {
 
     private fun signedIn(expiresAt: Long) = PlanTokens("oaiapp_1", "ID", "OLD", "RT1", expiresAt, PlanConfig.SCOPE.split(' '))
 
+    @Test fun authorizationResponseStoresEarliestRefreshAtAsUnixSecondsOrIsoDate() = runBlocking {
+        val numericAt = now + 1_200
+        server.enqueue(MockResponse().setBody(
+            """{"access_token":"AT","refresh_token":"RT","id_token":"${id("N1")}","token_type":"Bearer","expires_in":3600,"scope":"${PlanConfig.SCOPE}","earliest_refresh_at":$numericAt}""",
+        ))
+        val first = tokenClient().exchange("oaiapp_1", "CODE", "VERIFIER", "r", "N1")
+        assertEquals(numericAt, first.earliestRefreshAt)
+
+        val isoAt = java.time.Instant.ofEpochSecond(now + 1_500).toString()
+        server.enqueue(MockResponse().setBody(
+            """{"access_token":"AT","refresh_token":"RT","id_token":"${id("N2")}","token_type":"Bearer","expires_in":3600,"scope":"${PlanConfig.SCOPE}","earliest_refresh_at":"$isoAt"}""",
+        ))
+        val second = tokenClient().exchange("oaiapp_1", "CODE2", "VERIFIER2", "r", "N2")
+        assertEquals(now + 1_500, second.earliestRefreshAt)
+    }
+
+    @Test fun refreshStoresTheNewEarliestRefreshAt() = runBlocking {
+        val store = MemoryPlanStore(signedIn(now + 60))
+        val earliest = now + 1_800
+        server.enqueue(MockResponse().setBody(
+            """{"access_token":"NEW","refresh_token":"RT2","token_type":"Bearer","expires_in":3600,"earliest_refresh_at":$earliest}""",
+        ))
+        PlanAuth(store, tokenClient()) { now }.headers()
+        assertEquals(earliest, store.tokens!!.earliestRefreshAt)
+        assertEquals("RT2", store.tokens!!.refreshToken)
+    }
+
+    @Test fun refreshIsDeferredUntilOpenAiEarliestRefreshAt() = runBlocking {
+        val store = MemoryPlanStore(signedIn(now + 120).copy(earliestRefreshAt = now + 60))
+        assertEquals("Bearer OLD", PlanAuth(store, tokenClient()) { now }.headers()["Authorization"])
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun expiredTokenBeforeEarliestRefreshAtIsRetryableAndDoesNotSpendRefreshToken() = runBlocking {
+        val store = MemoryPlanStore(signedIn(now - 1).copy(earliestRefreshAt = now + 60))
+        try {
+            PlanAuth(store, tokenClient()) { now }.headers()
+            fail("expected ModelException")
+        } catch (e: ModelException) {
+            assertNull(e.status)
+            assertTrue(e.retryable)
+            assertTrue(e.message!!.contains("not allowed") || e.message!!.contains("não"))
+        }
+        assertEquals(0, server.requestCount)
+        assertEquals("RT1", store.tokens!!.refreshToken)
+    }
+
+    @Test fun a401BeforeEarliestRefreshAtDoesNotSpendRefreshToken() = runBlocking {
+        val store = MemoryPlanStore(signedIn(now + 60).copy(earliestRefreshAt = now + 120))
+        try {
+            PlanAuth(store, tokenClient()) { now }.onUnauthorized(mapOf("Authorization" to "Bearer OLD"))
+            fail("expected ModelException")
+        } catch (e: ModelException) {
+            assertNull(e.status)
+            assertTrue(e.retryable)
+        }
+        assertEquals(0, server.requestCount)
+        assertEquals("RT1", store.tokens!!.refreshToken)
+    }
+
     @Test fun refreshRotatesTheRefreshTokenNearExpiry() = runBlocking {
         val store = MemoryPlanStore(signedIn(now + 60))
         server.enqueue(MockResponse().setBody("""{"access_token":"NEW","refresh_token":"RT2","token_type":"Bearer","expires_in":3600}"""))
