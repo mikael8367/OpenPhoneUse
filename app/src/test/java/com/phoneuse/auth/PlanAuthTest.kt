@@ -378,6 +378,36 @@ class PlanAuthTest {
     }
 
     /** The browser's redirect back to the loopback callback. */
+    @Test fun invalidGrantDuringFirstRegistrationStartsFreshAuthorizationWithIssuedClient() = runBlocking {
+        val store = MemoryPlanStore()
+        val requests = ArrayList<Map<String, String?>>()
+        val signed = PlanLogin(http, store, tokenClient(), port = 0).login { url ->
+            val q = query(url)
+            requests += q
+            if (requests.size == 1) {
+                assertEquals("dynamic_agent_client", q["client_id"])
+                server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"invalid_grant"}"""))
+                back(q, "USED_CODE", "oaiapp_1")
+            } else {
+                assertEquals("oaiapp_1", q["client_id"])
+                assertNull(q["agent_name_hint"])
+                assertEquals(requests.first()["ext_agent_host_id"], q["ext_agent_host_id"])
+                server.enqueue(tokenAnswer(q.getValue("nonce")!!))
+                back(q, "FRESH_CODE", null)
+            }
+        }
+
+        assertEquals("oaiapp_1", signed.clientId)
+        assertEquals(listOf("dynamic_agent_client", "oaiapp_1"), requests.map { it["client_id"] })
+        assertEquals(listOf(PlanRegistration("oaiapp_1", "user-1", "a@b.c")), store.registered)
+        val firstExchange = server.takeRequest().body.readUtf8()
+        val secondExchange = server.takeRequest().body.readUtf8()
+        assertTrue(firstExchange.contains("code=USED_CODE"))
+        assertTrue(firstExchange.contains("client_id=oaiapp_1"))
+        assertTrue(secondExchange.contains("code=FRESH_CODE"))
+        assertTrue(secondExchange.contains("client_id=oaiapp_1"))
+    }
+
     private fun back(q: Map<String, String?>, code: String?, clientId: String?, error: String? = null) {
         val url = q.getValue("redirect_uri")!!.toHttpUrl().newBuilder().apply {
             code?.let { addQueryParameter("code", it) }
@@ -555,15 +585,23 @@ class PlanAuthTest {
     @Test fun aFailedSwitchKeepsTheOldSignInUsable() = runBlocking {
         val current = signedInAs()
         val store = MemoryPlanStore(current)
+        var opened = 0
         try {
             PlanLogin(http, store, tokenClient(), port = 0, replacedSessions = replacedScope).login { url ->
                 val q = query(url)
+                opened++
                 server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"invalid_grant"}"""))
-                back(q, "CODE", "oaiapp_2")
+                if (opened == 1) {
+                    back(q, "USED_CODE", "oaiapp_2")
+                } else {
+                    assertEquals("oaiapp_2", q["client_id"])
+                    back(q, "FRESH_CODE", null)
+                }
             }
             fail("expected AuthException")
         } catch (e: AuthException) {
             revocationsDone()
+            assertEquals(2, opened)
             assertTrue(revoked.isEmpty())
             assertEquals(current, store.tokens)
             assertEquals(mapOf("Authorization" to "Bearer OLD"), PlanAuth(store, tokenClient()) { now }.headers())
@@ -901,15 +939,18 @@ class PlanAuthTest {
 
     @Test fun anotherSignInFailureKeepsTheRegistration() = runBlocking {
         val store = MemoryPlanStore(null, PlanRegistration("oaiapp_1"))
+        val openedClientIds = ArrayList<String?>()
         try {
             PlanLogin(http, store, tokenClient(), port = 0).login(store.registered.single()) { url ->
                 val q = query(url)
+                openedClientIds += q["client_id"]
                 server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"invalid_grant"}"""))
-                back(q, "CODE", null)
+                back(q, "CODE${openedClientIds.size}", null)
             }
             fail("expected AuthException")
         } catch (e: AuthException) {
             assertEquals("invalid_grant", e.code)
+            assertEquals(listOf("oaiapp_1", "oaiapp_1"), openedClientIds)
             assertEquals(listOf("oaiapp_1"), store.registered.map { it.clientId })
         }
     }

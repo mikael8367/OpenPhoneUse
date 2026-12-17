@@ -355,6 +355,7 @@ class PlanTokenClient(
 }
 
 private const val INVALID_CLIENT = "invalid_client"
+private const val INVALID_GRANT = "invalid_grant"
 
 /** Every change of the stored tokens goes under this process-wide lock: refresh, sign-out and a finished sign-in. */
 private val TOKENS_LOCK = Mutex()
@@ -488,18 +489,36 @@ class PlanLogin(
     private val replacedSessions: CoroutineScope = REPLACED_SESSIONS,
 ) {
     /**
-     * Signs in to the saved [account], or with null registers a new one: another ChatGPT account has its own client id.
-     * [consent] asks for the plan permission again. Nothing stored changes until the new ID token has been validated.
-     * An issued id the server no longer knows (invalid_client) is forgotten and the sign-in registers again, once: the
-     * user goes through the browser a second time, and the result must still be the [account] they chose.
-     * A sign-in it replaces keeps working until then; see [endsWith] for when its session is revoked afterwards.
+     * A rejected one-time authorization code (invalid_grant) is discarded and the browser flow is started once more
+     * with the issued client id. An invalid_client registration is forgotten and registered again once. A sign-in it
+     * replaces keeps working until the new identity is validated.
      */
-    suspend fun login(account: PlanRegistration? = null, consent: Boolean = false, idTokenHint: String? = null, openBrowser: (String) -> Unit): PlanTokens = try {
-        attempt(account, consent, idTokenHint, account?.subject, openBrowser)
-    } catch (e: AuthException) {
-        if (account == null || e.code != INVALID_CLIENT) throw e
-        store.forgetRegistration(account.clientId)
-        attempt(null, false, null, account.subject, openBrowser)
+    private class RejectedAuthorizationCode(val clientId: String, val error: AuthException) : Exception(error)
+
+    suspend fun login(account: PlanRegistration? = null, consent: Boolean = false, idTokenHint: String? = null, openBrowser: (String) -> Unit): PlanTokens {
+        var selected = account
+        var keepConsent = consent
+        var keepIdTokenHint = idTokenHint
+        var retriedInvalidGrant = false
+        var retriedInvalidClient = false
+
+        while (true) {
+            try {
+                return attempt(selected, keepConsent, keepIdTokenHint, account?.subject, openBrowser)
+            } catch (e: RejectedAuthorizationCode) {
+                if (retriedInvalidGrant) throw e.error
+                // The code is single-use and is never sent again. Keep the registration returned by the first callback.
+                selected = PlanRegistration(e.clientId, account?.subject, selected?.email)
+                retriedInvalidGrant = true
+            } catch (e: AuthException) {
+                if (e.code != INVALID_CLIENT || selected == null || retriedInvalidClient) throw e
+                store.forgetRegistration(selected.clientId)
+                selected = null
+                keepConsent = false
+                keepIdTokenHint = null
+                retriedInvalidClient = true
+            }
+        }
     }
 
     /** Binds the loopback. Only the port may vary, and only for a later sign-in: a first registration stays on [port]. */
@@ -533,7 +552,13 @@ class PlanLogin(
             }
             // Kept at once: a code that fails later must not cost a second registration.
             if (saved == null) store.saveRegistration(PlanRegistration(clientId))
-            val t = tokens.exchange(clientId, params.getValue("code"), pkce.verifier, redirect, nonce)
+            val t = try {
+                tokens.exchange(clientId, params.getValue("code"), pkce.verifier, redirect, nonce)
+            } catch (e: AuthException) {
+                // OpenAI requires a new authorization after invalid_grant; do not retry this one-time code.
+                if (e.code == INVALID_GRANT) throw RejectedAuthorizationCode(clientId, e)
+                throw e
+            }
             if (expectedSubject != null && t.subject != expectedSubject) {
                 // A client registered just now is that other account's own: it stays, known by who it is.
                 if (saved == null) store.saveRegistration(PlanRegistration(clientId, t.subject, t.email))
