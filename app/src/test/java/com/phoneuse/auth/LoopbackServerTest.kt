@@ -60,6 +60,21 @@ class LoopbackServerTest {
         get(port, "/auth/callback?code=c2&state=s").close()
         assertEquals("c2", code.await())
     }
+    
+    @Test fun acceptsBrowserNormalizedCallbackPathOnlyWhenStateMatches() = runBlocking {
+        val port = freePort()
+        val events = java.util.concurrent.CopyOnWriteArrayList<LoopbackServerEvent>()
+        val code = async(Dispatchers.IO) {
+            LoopbackServer(port, 5_000, onEvent = events::add).awaitCode("expected-state")
+        }
+        get(port, "/?code=wrong-code&state=other-state").use { assertEquals(404, it.code) }
+        get(port, "/oauth/return?code=accepted-code&state=expected-state").use {
+            assertEquals(200, it.code)
+        }
+        assertEquals("accepted-code", code.await())
+        assertTrue(events.contains(LoopbackServerEvent.STATE_MISMATCH))
+        assertTrue(events.contains(LoopbackServerEvent.CALLBACK_ACCEPTED))
+    }
 
     @Test fun stateMismatchIsIgnoredAndReportedWithoutExposingOauthValues() = runBlocking {
         val port = freePort()
