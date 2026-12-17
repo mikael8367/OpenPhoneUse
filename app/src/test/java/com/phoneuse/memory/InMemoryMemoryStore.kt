@@ -21,7 +21,7 @@ class InMemoryMemoryStore(private val now: () -> Long = { System.currentTimeMill
     override suspend fun add(memory: NewMemory): AddResult {
         val text = MemoryStore.clean(memory.text)
         require(text.isNotEmpty()) { "empty memory" }
-        MemorySecrets.check(memory.text)
+        MemorySecrets.check(memory.text, memory.origin, memory.date, memory.due)
         val at = now()
         synchronized(lock) {
             val list = items.value

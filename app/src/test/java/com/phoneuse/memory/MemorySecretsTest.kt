@@ -16,12 +16,25 @@ class MemorySecretsTest {
             "PIN: 0000",
             "wifi password is hunter22",
             "Netflix password: s3cretpass",
+            "Minha senha é girassol",
+            "Minha senha do banco é Caju!47",
+            "senha:\n1234",
+            "senha: abc",
+            "senha abc123",
+            "senha abc.def123",
+            "PIN number: 1234",
+            "API key: sk-test123",
+            "sk-proj-abcdefghijklmnopqrstuvwxyz123456789",
+            "github_pat_0123456789abcdefghijABCDEFGHIJ1234",
+            "A chave de API é abc123",
             "OTP 482913",
             "인증번호 123456",
             "카드 번호 4111 1111 1111 1111",
             "4111-1111-1111-1111",
+            "4111\n1111\t1111 1111",
             "주민번호 900101-1234567",
             "9001011234567",
+            "900101-\n1234567",
         )) {
             assertNotNull(text, MemorySecrets.refusal(text))
         }
@@ -36,9 +49,30 @@ class MemorySecretsTest {
             "회사 사번 20231234",
             "좋아하는 숫자는 7",
             "Pin the weather widget",
+            "Usa um gerenciador de senhas",
+            "A senha vence em 2027",
+            "The password manager has 10 users",
         )) {
             assertNull(text, MemorySecrets.refusal(text))
         }
+    }
+
+    @Test fun storeRefusesSecretsInEveryPersistedTextField() = runBlocking {
+        val store = InMemoryMemoryStore()
+        val unsafe = listOf(
+            NewMemory("uses online banking", MemoryKind.ME, origin = "senha: segredo"),
+            NewMemory("has an account", MemoryKind.ME, date = "senha é girassol"),
+            NewMemory("uses a wallet app", MemoryKind.ME, due = "password: hunter22"),
+        )
+        unsafe.forEach { memory ->
+            try {
+                store.add(memory)
+                fail("expected a refusal for metadata: $memory")
+            } catch (e: SecretInMemoryException) {
+                // Free-text metadata is persisted too; it must not bypass the secret filter.
+            }
+        }
+        assertEquals(0, store.observeOnce().size)
     }
 
     @Test fun storeRefusesAndSaysWhy() = runBlocking {
