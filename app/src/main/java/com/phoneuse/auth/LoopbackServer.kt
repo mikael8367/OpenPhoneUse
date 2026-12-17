@@ -178,14 +178,15 @@ class LoopbackServer(
         }
         val target = requestParts[1]
         val url = "http://127.0.0.1$target".toHttpUrlOrNull()
-        if (url == null || url.encodedPath != path) {
+        if (url == null) {
             diagnostics.rejectedRequests++
-            report(LoopbackServerEvent.UNEXPECTED_PATH)
-            respond(client, 404, "Not found")
+            report(LoopbackServerEvent.INVALID_REQUEST)
+            respond(client, 400, "Bad request")
             return null
         }
-        // Any local app or web page can hit this port: a callback without our state (error ones included) is
-        // ignored, so it can neither end nor answer the user's sign-in.
+        // The OAuth state is the authoritative correlation check. Some embedded/system browsers normalize
+        // or rewrite the loopback path while returning to the app, so do not reject a callback solely because
+        // its path differs. Unrelated local traffic still cannot complete sign-in without this one-time state.
         if (url.queryParameter("state") != expectedState) {
             diagnostics.rejectedRequests++
             report(LoopbackServerEvent.STATE_MISMATCH)
