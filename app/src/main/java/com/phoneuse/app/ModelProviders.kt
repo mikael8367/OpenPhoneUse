@@ -16,6 +16,15 @@ object ModelProviders {
     const val KEY_GROQ = "groq_api_key"
     const val KEY_MISTRAL = "mistral_api_key"
     const val KEY_TOGETHER = "together_api_key"
+    const val KEY_CEREBRAS = "cerebras_api_key"
+    const val KEY_FIREWORKS = "fireworks_api_key"
+    const val KEY_KIMI = "kimi_api_key"
+    const val KEY_ZAI = "zai_api_key"
+    const val KEY_QWEN = "qwen_api_key"
+    const val KEY_HUGGINGFACE = "huggingface_api_key"
+    const val KEY_SAMBANOVA = "sambanova_api_key"
+    const val KEY_NEBIUS = "nebius_api_key"
+    const val KEY_SILICONFLOW = "siliconflow_api_key"
     const val KEY_COMPATIBLE = "compatible_api_key"
 
     /** Fallbacks until the user picks from the provider's own list. */
@@ -29,6 +38,15 @@ object ModelProviders {
     const val GROQ_BASE_URL = "https://api.groq.com/openai/v1/"
     const val MISTRAL_BASE_URL = "https://api.mistral.ai/v1/"
     const val TOGETHER_BASE_URL = "https://api.together.ai/v1/"
+    const val CEREBRAS_BASE_URL = "https://api.cerebras.ai/v1/"
+    const val FIREWORKS_BASE_URL = "https://api.fireworks.ai/inference/v1/"
+    const val KIMI_BASE_URL = "https://api.moonshot.ai/v1/"
+    const val ZAI_BASE_URL = "https://api.z.ai/api/paas/v4/"
+    const val QWEN_BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/"
+    const val HUGGINGFACE_BASE_URL = "https://router.huggingface.co/v1/"
+    const val SAMBANOVA_BASE_URL = "https://api.sambanova.ai/v1/"
+    const val NEBIUS_BASE_URL = "https://api.studio.nebius.com/v1/"
+    const val SILICONFLOW_BASE_URL = "https://api.siliconflow.com/v1/"
 
     private val ADDITIONAL_MODES = listOf(
         AuthMode.OPENROUTER,
@@ -36,6 +54,15 @@ object ModelProviders {
         AuthMode.GROQ,
         AuthMode.MISTRAL,
         AuthMode.TOGETHER,
+        AuthMode.CEREBRAS,
+        AuthMode.FIREWORKS,
+        AuthMode.KIMI,
+        AuthMode.ZAI,
+        AuthMode.QWEN,
+        AuthMode.HUGGINGFACE,
+        AuthMode.SAMBANOVA,
+        AuthMode.NEBIUS,
+        AuthMode.SILICONFLOW,
     )
     /** Providers shown directly in the account selector, in addition to Claude, Grok and Gemini. */
     val additionalModes: List<AuthMode> get() = ADDITIONAL_MODES
@@ -49,6 +76,15 @@ object ModelProviders {
         AuthMode.GROQ -> ChatCompletionsClient.Endpoint(GROQ_BASE_URL, tr("Check your Groq API key", "Groq API 키를 확인해 주세요"))
         AuthMode.MISTRAL -> ChatCompletionsClient.Endpoint(MISTRAL_BASE_URL, tr("Check your Mistral API key", "Mistral API 키를 확인해 주세요"))
         AuthMode.TOGETHER -> ChatCompletionsClient.Endpoint(TOGETHER_BASE_URL, tr("Check your Together AI API key", "Together AI API 키를 확인해 주세요"))
+        AuthMode.CEREBRAS -> ChatCompletionsClient.Endpoint(CEREBRAS_BASE_URL, tr("Check your Cerebras API key", "Cerebras API 키를 확인해 주세요"))
+        AuthMode.FIREWORKS -> ChatCompletionsClient.Endpoint(FIREWORKS_BASE_URL, tr("Check your Fireworks API key", "Fireworks API 키를 확인해 주세요"))
+        AuthMode.KIMI -> ChatCompletionsClient.Endpoint(KIMI_BASE_URL, tr("Check your Kimi API key", "Kimi API 키를 확인해 주세요"))
+        AuthMode.ZAI -> ChatCompletionsClient.Endpoint(ZAI_BASE_URL, tr("Check your Z.ai API key", "Z.ai API 키를 확인해 주세요"))
+        AuthMode.QWEN -> ChatCompletionsClient.Endpoint(QWEN_BASE_URL, tr("Check your Qwen API key", "Qwen API 키를 확인해 주세요"))
+        AuthMode.HUGGINGFACE -> ChatCompletionsClient.Endpoint(HUGGINGFACE_BASE_URL, tr("Check your Hugging Face token", "Hugging Face 토큰을 확인해 주세요"))
+        AuthMode.SAMBANOVA -> ChatCompletionsClient.Endpoint(SAMBANOVA_BASE_URL, tr("Check your SambaNova API key", "SambaNova API 키를 확인해 주세요"))
+        AuthMode.NEBIUS -> ChatCompletionsClient.Endpoint(NEBIUS_BASE_URL, tr("Check your Nebius API key", "Nebius API 키를 확인해 주세요"))
+        AuthMode.SILICONFLOW -> ChatCompletionsClient.Endpoint(SILICONFLOW_BASE_URL, tr("Check your SiliconFlow API key", "SiliconFlow API 키를 확인해 주세요"))
         else -> null
     }
 
@@ -68,6 +104,15 @@ object ModelProviders {
         AuthMode.GROQ -> KEY_GROQ
         AuthMode.MISTRAL -> KEY_MISTRAL
         AuthMode.TOGETHER -> KEY_TOGETHER
+        AuthMode.CEREBRAS -> KEY_CEREBRAS
+        AuthMode.FIREWORKS -> KEY_FIREWORKS
+        AuthMode.KIMI -> KEY_KIMI
+        AuthMode.ZAI -> KEY_ZAI
+        AuthMode.QWEN -> KEY_QWEN
+        AuthMode.HUGGINGFACE -> KEY_HUGGINGFACE
+        AuthMode.SAMBANOVA -> KEY_SAMBANOVA
+        AuthMode.NEBIUS -> KEY_NEBIUS
+        AuthMode.SILICONFLOW -> KEY_SILICONFLOW
         AuthMode.COMPATIBLE -> KEY_COMPATIBLE
     }
 
@@ -82,6 +127,15 @@ object ModelProviders {
         AuthMode.GROQ -> MODEL_GROQ
         AuthMode.MISTRAL -> MODEL_MISTRAL
         AuthMode.TOGETHER -> MODEL_TOGETHER
+        AuthMode.CEREBRAS -> MODEL_CEREBRAS
+        AuthMode.FIREWORKS -> MODEL_FIREWORKS
+        AuthMode.KIMI -> MODEL_KIMI
+        AuthMode.ZAI -> MODEL_ZAI
+        AuthMode.QWEN -> MODEL_QWEN
+        AuthMode.HUGGINGFACE -> MODEL_HUGGINGFACE
+        AuthMode.SAMBANOVA -> MODEL_SAMBANOVA
+        AuthMode.NEBIUS -> MODEL_NEBIUS
+        AuthMode.SILICONFLOW -> MODEL_SILICONFLOW
         AuthMode.COMPATIBLE -> MODEL_COMPATIBLE
     }
 
@@ -92,6 +146,8 @@ object ModelProviders {
         AuthMode.GEMINI -> GEMINI_DEFAULT
         // These providers publish changing catalogs; the user chooses from the live list.
         AuthMode.OPENROUTER, AuthMode.DEEPSEEK, AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER,
+        AuthMode.CEREBRAS, AuthMode.FIREWORKS, AuthMode.KIMI, AuthMode.ZAI, AuthMode.QWEN,
+        AuthMode.HUGGINGFACE, AuthMode.SAMBANOVA, AuthMode.NEBIUS, AuthMode.SILICONFLOW,
         AuthMode.COMPATIBLE -> ""
     }
 
@@ -107,7 +163,9 @@ object ModelProviders {
         AuthMode.CHATGPT, AuthMode.API_KEY -> SettingsStore.ROUTINE_LIGHT_MODEL
         AuthMode.CLAUDE -> ClaudeClient.LIGHT_MODEL
         AuthMode.GROK, AuthMode.GEMINI, AuthMode.OPENROUTER, AuthMode.DEEPSEEK,
-        AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER, AuthMode.COMPATIBLE -> null
+        AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER, AuthMode.CEREBRAS, AuthMode.FIREWORKS,
+        AuthMode.KIMI, AuthMode.ZAI, AuthMode.QWEN, AuthMode.HUGGINGFACE, AuthMode.SAMBANOVA,
+        AuthMode.NEBIUS, AuthMode.SILICONFLOW, AuthMode.COMPATIBLE -> null
     }
 
     /** Whether this provider has a stable built-in model family that supports automatic upgrades. */
@@ -135,7 +193,9 @@ object ModelProviders {
         AuthMode.CHATGPT, AuthMode.API_KEY -> MODEL_PRESETS
         AuthMode.CLAUDE -> ClaudeClient.MODELS
         AuthMode.GROK, AuthMode.GEMINI, AuthMode.OPENROUTER, AuthMode.DEEPSEEK,
-        AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER, AuthMode.COMPATIBLE -> emptyList()
+        AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER, AuthMode.CEREBRAS, AuthMode.FIREWORKS,
+        AuthMode.KIMI, AuthMode.ZAI, AuthMode.QWEN, AuthMode.HUGGINGFACE, AuthMode.SAMBANOVA,
+        AuthMode.NEBIUS, AuthMode.SILICONFLOW, AuthMode.COMPATIBLE -> emptyList()
     }
 
     /** Fast mode is OpenAI's priority tier: the ChatGPT plan and an API key can ask for it. */
@@ -171,6 +231,15 @@ object ModelProviders {
         AuthMode.GROQ -> "Groq"
         AuthMode.MISTRAL -> "Mistral"
         AuthMode.TOGETHER -> "Together AI"
+        AuthMode.CEREBRAS -> "Cerebras"
+        AuthMode.FIREWORKS -> "Fireworks"
+        AuthMode.KIMI -> "Kimi"
+        AuthMode.ZAI -> "Z.ai (GLM)"
+        AuthMode.QWEN -> "Qwen"
+        AuthMode.HUGGINGFACE -> "Hugging Face"
+        AuthMode.SAMBANOVA -> "SambaNova"
+        AuthMode.NEBIUS -> "Nebius"
+        AuthMode.SILICONFLOW -> "SiliconFlow"
         AuthMode.COMPATIBLE -> tr("OpenAI-compatible", "OpenAI 호환")
     }
 
@@ -183,7 +252,9 @@ object ModelProviders {
             when (mode) {
                 AuthMode.CLAUDE -> ClaudeClient.listModels(ClaudeClient.sdkClient(apiKey))
                 AuthMode.GROK, AuthMode.GEMINI, AuthMode.OPENROUTER, AuthMode.DEEPSEEK,
-                AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER ->
+                AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER, AuthMode.CEREBRAS, AuthMode.FIREWORKS,
+                AuthMode.KIMI, AuthMode.ZAI, AuthMode.QWEN, AuthMode.HUGGINGFACE, AuthMode.SAMBANOVA,
+                AuthMode.NEBIUS, AuthMode.SILICONFLOW ->
                     ChatCompletionsClient.listModels(endpoint(mode)!!, apiKey, http).filter(::chatCapable)
                 AuthMode.COMPATIBLE -> ChatCompletionsClient.listModels(compatibleEndpoint(baseUrl), apiKey, http).filter(::chatCapable)
                 AuthMode.CHATGPT -> com.phoneuse.auth.PlanModels.list(http, apiKey)
@@ -217,6 +288,15 @@ object ModelProviders {
     private val MODEL_GROQ = stringPreferencesKey("model_groq")
     private val MODEL_MISTRAL = stringPreferencesKey("model_mistral")
     private val MODEL_TOGETHER = stringPreferencesKey("model_together")
+    private val MODEL_CEREBRAS = stringPreferencesKey("model_cerebras")
+    private val MODEL_FIREWORKS = stringPreferencesKey("model_fireworks")
+    private val MODEL_KIMI = stringPreferencesKey("model_kimi")
+    private val MODEL_ZAI = stringPreferencesKey("model_zai")
+    private val MODEL_QWEN = stringPreferencesKey("model_qwen")
+    private val MODEL_HUGGINGFACE = stringPreferencesKey("model_huggingface")
+    private val MODEL_SAMBANOVA = stringPreferencesKey("model_sambanova")
+    private val MODEL_NEBIUS = stringPreferencesKey("model_nebius")
+    private val MODEL_SILICONFLOW = stringPreferencesKey("model_siliconflow")
     private val MODEL_COMPATIBLE = stringPreferencesKey("model_compatible")
 
     /** Where the newer default and light model found in [mode]'s own list are kept. */

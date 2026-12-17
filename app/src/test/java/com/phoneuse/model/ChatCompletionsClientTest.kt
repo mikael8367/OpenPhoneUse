@@ -288,6 +288,12 @@ class ChatCompletionsClientTest {
         }
     }
 
+    @Test fun listModelsRemovesDuplicateModelIds() {
+        server.enqueue(MockResponse().setBody("""{"data":[{"id":"qwen-3"},{"id":"qwen-3"},{"id":"models/qwen-4"},{"id":"qwen-4"}]}"""))
+        assertEquals(listOf("qwen-3", "qwen-4"), ChatCompletionsClient.listModels(endpoint(), "test-key", http))
+        assertEquals("/v1/models", server.takeRequest().path)
+    }
+
     @Test fun listsModelsWithoutThePrefix() {
         server.enqueue(MockResponse().setBody("""{"data":[{"id":"models/gemini-x"},{"id":"grok-y"}]}"""))
         assertEquals(listOf("gemini-x", "grok-y"), ChatCompletionsClient.listModels(endpoint(), "test-key", http))

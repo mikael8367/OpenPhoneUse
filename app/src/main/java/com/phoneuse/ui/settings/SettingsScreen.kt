@@ -126,7 +126,9 @@ data class AccountInfo(
             AuthMode.CHATGPT -> if (chatGptSignedIn) tr("Signed in to ChatGPT", "ChatGPT 로그인됨") + (email?.let { " · $it" } ?: "") else tr("Sign-in needed", "로그인이 필요해요")
             AuthMode.API_KEY -> if (hasApiKey) tr("Using API key", "API 키 사용 중") else tr("Enter an API key", "API 키를 넣어 주세요")
             AuthMode.CLAUDE, AuthMode.GROK, AuthMode.GEMINI, AuthMode.OPENROUTER, AuthMode.DEEPSEEK,
-            AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER -> ModelProviders.label(mode) + " · " +
+            AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER, AuthMode.CEREBRAS, AuthMode.FIREWORKS,
+            AuthMode.KIMI, AuthMode.ZAI, AuthMode.QWEN, AuthMode.HUGGINGFACE, AuthMode.SAMBANOVA,
+            AuthMode.NEBIUS, AuthMode.SILICONFLOW -> ModelProviders.label(mode) + " · " +
                 if (hasApiKey) tr("Using API key", "API 키 사용 중") else tr("Enter an API key", "API 키를 넣어 주세요")
             AuthMode.COMPATIBLE -> ModelProviders.label(mode) + " · " + when {
                 compatibleBaseUrl.isBlank() -> tr("Enter the server address", "서버 주소를 넣어 주세요")
@@ -928,7 +930,9 @@ private fun AccountCard(
             }
             AuthMode.COMPATIBLE -> CompatibleServerFields(settings, account, scope, onAccountChanged)
             AuthMode.API_KEY, AuthMode.CLAUDE, AuthMode.GROK, AuthMode.GEMINI, AuthMode.OPENROUTER,
-            AuthMode.DEEPSEEK, AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER -> {
+            AuthMode.DEEPSEEK, AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER, AuthMode.CEREBRAS,
+            AuthMode.FIREWORKS, AuthMode.KIMI, AuthMode.ZAI, AuthMode.QWEN, AuthMode.HUGGINGFACE,
+            AuthMode.SAMBANOVA, AuthMode.NEBIUS, AuthMode.SILICONFLOW -> {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val title = if (account.mode == AuthMode.API_KEY) tr("OpenAI API key", "OpenAI API 키") else ModelProviders.label(account.mode) + tr(" API key", " API 키")
                     Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text)

@@ -52,7 +52,11 @@ class ModelProvidersTest {
 
     @Test fun additionalApiProvidersHaveSeparateKeysModelsAndEndpoints() {
         val modes = ModelProviders.additionalModes
-        assertEquals(listOf(AuthMode.OPENROUTER, AuthMode.DEEPSEEK, AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER), modes)
+        assertEquals(listOf(
+            AuthMode.OPENROUTER, AuthMode.DEEPSEEK, AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER,
+            AuthMode.CEREBRAS, AuthMode.FIREWORKS, AuthMode.KIMI, AuthMode.ZAI, AuthMode.QWEN,
+            AuthMode.HUGGINGFACE, AuthMode.SAMBANOVA, AuthMode.NEBIUS, AuthMode.SILICONFLOW,
+        ), modes)
         assertEquals(modes.size, modes.map { ModelProviders.secretName(it) }.toSet().size)
         assertEquals(modes.size, modes.map { ModelProviders.modelPref(it).name }.toSet().size)
         for (mode in modes) {
@@ -62,6 +66,32 @@ class ModelProvidersTest {
             assertEquals(mode.name, "", ModelProviders.defaultModel(mode))
             assertEquals(mode.name, null, ModelProviders.lightModel(mutablePreferencesOf(), mode))
         }
+    }
+
+    @Test fun additionalProvidersHaveUniqueCredentialsModelsAndHttpsEndpoints() {
+        val modes = ModelProviders.additionalModes
+        assertEquals(14, modes.size)
+        assertEquals(modes.size, modes.distinct().size)
+        assertEquals(modes.size, modes.map { ModelProviders.secretName(it) }.distinct().size)
+        assertEquals(modes.size, modes.map { ModelProviders.modelPref(it).name }.distinct().size)
+        assertEquals(modes.size, modes.map { ModelProviders.endpoint(it)!!.baseUrl }.distinct().size)
+        for (mode in modes) {
+            assertTrue(mode.name, ModelProviders.endpoint(mode)!!.baseUrl.startsWith("https://"))
+            assertFalse(mode.name, ModelProviders.supportsFast(mode))
+            assertFalse(mode.name, ModelProviders.supportsAuto(mode))
+            assertEquals(mode.name, "", ModelProviders.defaultModel(mode))
+            assertEquals(mode.name, null, ModelProviders.lightModel(mutablePreferencesOf(), mode))
+        }
+    }
+
+    @Test fun directProvidersAreNotRepeatedInTheOtherMenu() {
+        val directNames = ModelProviders.additionalModes.map { ModelProviders.label(it).lowercase() }.toSet()
+        val otherNames = CompatibleEndpoints.PRESETS.map { it.name.lowercase() }
+        assertEquals(otherNames.size, otherNames.distinct().size)
+        assertTrue("Direct provider was duplicated in Other", directNames.intersect(otherNames.toSet()).isEmpty())
+        val directUrls = ModelProviders.additionalModes.map { ModelProviders.endpoint(it)!!.baseUrl }.toSet()
+        val otherUrls = CompatibleEndpoints.PRESETS.map { it.baseUrl }.toSet()
+        assertTrue("Direct API endpoint was duplicated in Other", directUrls.intersect(otherUrls).isEmpty())
     }
 
     @Test fun grokAndGeminiHaveNoLightModel() {
