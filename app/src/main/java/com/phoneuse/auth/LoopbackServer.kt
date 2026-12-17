@@ -33,7 +33,8 @@ enum class LoopbackServerEvent {
 
 /**
  * One-shot HTTP server on 127.0.0.1 that waits for the OAuth redirect to [path] (default `/auth/callback`).
- * Other paths (e.g. favicon) get a 404 and are ignored. [port] 0 picks a free port; read it from [localPort]
+ * Unrelated requests without the one-time OAuth state are ignored. The state check permits browser path normalization.
+ * [port] 0 picks a free port; read it from [localPort]
  * after [open]. [onEvent] receives sanitized checkpoints only; request URLs, state, codes and tokens are never sent.
  */
 class LoopbackServer(
