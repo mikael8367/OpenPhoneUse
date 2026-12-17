@@ -568,6 +568,7 @@ private fun GithubDialog(
     onDismiss: () -> Unit,
 ) {
     val c = pu
+    val context = LocalContext.current
     var token by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -588,7 +589,7 @@ private fun GithubDialog(
                 )
                 PuButton(
                     tr("Create GitHub token", "GitHub 토큰 만들기"),
-                    { openBrowser(LocalContext.current, "https://github.com/settings/personal-access-tokens/new") },
+                    { openBrowser(context, "https://github.com/settings/personal-access-tokens/new") },
                     Modifier.fillMaxWidth(), kind = ButtonKind.OUTLINE, enabled = !busy,
                 )
                 Field(
