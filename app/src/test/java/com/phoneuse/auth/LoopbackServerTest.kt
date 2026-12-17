@@ -61,14 +61,24 @@ class LoopbackServerTest {
         assertEquals("c2", code.await())
     }
 
-    @Test fun stateMismatchIsIgnored() = runBlocking {
+    @Test fun stateMismatchIsIgnoredAndReportedWithoutExposingOauthValues() = runBlocking {
         val port = freePort()
-        val code = async(Dispatchers.IO) { LoopbackServer(port, 5_000).awaitCode("s") }
-        get(port, "/auth/callback?code=c1&state=other").use { assertEquals(404, it.code) }
-        get(port, "/auth/callback?error=access_denied&state=other").use { assertEquals(404, it.code) }
+        val events = java.util.concurrent.CopyOnWriteArrayList<LoopbackServerEvent>()
+        val code = async(Dispatchers.IO) {
+            LoopbackServer(port, 5_000, onEvent = events::add).awaitCode("expected-secret-state")
+        }
+        get(port, "/auth/callback?code=private-code&state=other-state").use { assertEquals(404, it.code) }
+        get(port, "/auth/callback?error=access_denied&state=other-state").use { assertEquals(404, it.code) }
         get(port, "/auth/callback?error=access_denied").use { assertEquals(404, it.code) }
-        get(port, "/auth/callback?code=c3&state=s").close()
-        assertEquals("c3", code.await())
+        get(port, "/auth/callback?code=accepted-code&state=expected-secret-state").close()
+        assertEquals("accepted-code", code.await())
+        assertTrue(events.contains(LoopbackServerEvent.LISTENING))
+        assertTrue(events.contains(LoopbackServerEvent.CONNECTION_RECEIVED))
+        assertTrue(events.contains(LoopbackServerEvent.REQUEST_RECEIVED))
+        assertTrue(events.contains(LoopbackServerEvent.STATE_MISMATCH))
+        assertTrue(events.contains(LoopbackServerEvent.CALLBACK_ACCEPTED))
+        assertTrue(!events.toString().contains("private-code"))
+        assertTrue(!events.toString().contains("expected-secret-state"))
     }
 
     @Test fun rejectsNonGetCallbacksButContinuesWaitingForTheValidGet() = runBlocking {
