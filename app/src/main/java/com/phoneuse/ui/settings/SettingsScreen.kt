@@ -101,6 +101,8 @@ import com.phoneuse.ui.theme.Segmented
 import com.phoneuse.ui.theme.pu
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
@@ -688,7 +690,14 @@ private fun AccountCard(
             resumeTick != loginStartedAtResumeTick &&
             loginStage == com.phoneuse.auth.PlanLoginStage.WAITING_FOR_CALLBACK
         ) {
-            loginStage = com.phoneuse.auth.PlanLoginStage.APP_RESUMED_WITHOUT_CALLBACK
+            // Let the loopback listener finish first; onResume can run just before its callback is delivered.
+            delay(800)
+            if (
+                loginJob?.isActive == true &&
+                loginStage == com.phoneuse.auth.PlanLoginStage.WAITING_FOR_CALLBACK
+            ) {
+                loginStage = com.phoneuse.auth.PlanLoginStage.APP_RESUMED_WITHOUT_CALLBACK
+            }
         }
     }
     var keyText by remember(account.mode) { mutableStateOf("") }
@@ -721,7 +730,14 @@ private fun AccountCard(
                     selected,
                     consent,
                     current?.idToken,
-                    onStage = { loginStage = it },
+                    onStage = { stage ->
+                        // LoopbackServer reports socket events on Dispatchers.IO. Compose state is updated on main.
+                        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                            loginStage = stage
+                        } else {
+                            scope.launch(Dispatchers.Main.immediate) { loginStage = stage }
+                        }
+                    },
                 ) { url ->
                     val uri = Uri.parse(url)
                     try {
@@ -815,6 +831,7 @@ private fun AccountCard(
                                 com.phoneuse.auth.PlanLoginStage.APP_RESUMED_WITHOUT_CALLBACK -> tr("You returned to the app, but the local callback has not arrived yet. The app is still listening.", "앱으로 돌아왔지만 로컬 로그인 응답이 아직 도착하지 않았어요. 앱은 계속 대기 중이에요.")
                                 com.phoneuse.auth.PlanLoginStage.CALLBACK_CONNECTION_RECEIVED -> tr("The browser reached the local server. Checking the request…", "브라우저가 로컬 서버에 연결했어요. 요청을 확인하고 있어요…")
                                 com.phoneuse.auth.PlanLoginStage.CALLBACK_REQUEST_RECEIVED -> tr("A request reached the local server. Checking the OAuth callback…", "로컬 서버에 요청이 도착했어요. OAuth 반환을 확인하고 있어요…")
+                                com.phoneuse.auth.PlanLoginStage.CALLBACK_ACCEPTED -> tr("The local callback accepted the authorization code. Finishing sign-in…", "로컬 로그인 반환에서 인증 코드를 확인했어요. 로그인을 마무리하고 있어요…")
                                 com.phoneuse.auth.PlanLoginStage.CALLBACK_PATH_REJECTED -> tr("A request reached the local server, but its callback path was not expected.", "로컬 서버에 요청이 도착했지만 반환 경로가 예상한 경로와 달라요.")
                                 com.phoneuse.auth.PlanLoginStage.CALLBACK_STATE_REJECTED -> tr("A request reached the local server, but its security check did not pass.", "로컬 서버에 요청이 도착했지만 보안 검증을 통과하지 못했어요.")
                                 com.phoneuse.auth.PlanLoginStage.CALLBACK_REQUEST_REJECTED -> tr("The local server received a request, but it was not a valid callback.", "로컬 서버가 요청을 받았지만 올바른 로그인 반환이 아니에요.")
