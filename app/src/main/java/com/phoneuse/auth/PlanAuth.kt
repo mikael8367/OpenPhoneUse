@@ -572,6 +572,16 @@ class PlanAuth(
 }
 
 /** Browser sign-in: host id, PKCE, state and nonce -> loopback on 127.0.0.1 -> code (+ issued client id) -> tokens. */
+/** Visible, non-sensitive checkpoints for the ChatGPT browser sign-in flow. */
+enum class PlanLoginStage {
+    PREPARING_CALLBACK,
+    OPENING_BROWSER,
+    WAITING_FOR_CALLBACK,
+    CALLBACK_RECEIVED,
+    EXCHANGING_CODE,
+    SAVING_SESSION,
+}
+
 class PlanLogin(
     private val http: OkHttpClient,
     private val store: PlanStore,
@@ -587,7 +597,13 @@ class PlanLogin(
      */
     private class RejectedAuthorizationCode(val clientId: String, val error: AuthException) : Exception(error)
 
-    suspend fun login(account: PlanRegistration? = null, consent: Boolean = false, idTokenHint: String? = null, openBrowser: (String) -> Unit): PlanTokens {
+    suspend fun login(
+        account: PlanRegistration? = null,
+        consent: Boolean = false,
+        idTokenHint: String? = null,
+        onStage: (PlanLoginStage) -> Unit = {},
+        openBrowser: (String) -> Unit,
+    ): PlanTokens {
         var selected = account
         var keepConsent = consent
         var keepIdTokenHint = idTokenHint
@@ -596,7 +612,7 @@ class PlanLogin(
 
         while (true) {
             try {
-                return attempt(selected, keepConsent, keepIdTokenHint, account?.subject, openBrowser)
+                return attempt(selected, keepConsent, keepIdTokenHint, account?.subject, onStage, openBrowser)
             } catch (e: RejectedAuthorizationCode) {
                 if (retriedInvalidGrant) throw e.error
                 // The code is single-use and is never sent again. Keep the registration returned by the first callback.
@@ -624,7 +640,8 @@ class PlanLogin(
         }
     }
 
-    private suspend fun attempt(account: PlanRegistration?, consent: Boolean, idTokenHint: String?, expectedSubject: String?, openBrowser: (String) -> Unit): PlanTokens = coroutineScope {
+    private suspend fun attempt(account: PlanRegistration?, consent: Boolean, idTokenHint: String?, expectedSubject: String?, onStage: (PlanLoginStage) -> Unit, openBrowser: (String) -> Unit): PlanTokens = coroutineScope {
+        onStage(PlanLoginStage.PREPARING_CALLBACK)
         val hostId = store.hostId()
         val saved = account?.clientId
         val pkce = Pkce.generate()
@@ -634,8 +651,11 @@ class PlanLogin(
         val redirect = "http://127.0.0.1:${server.localPort}/auth/callback"
         val callback = async(Dispatchers.IO) { server.awaitCallback(state) }
         try {
+            onStage(PlanLoginStage.OPENING_BROWSER)
             openBrowser(PlanConfig.authorizeUrl(saved, hostId, redirect, pkce, state, nonce, idTokenHint, account?.email, consent))
+            onStage(PlanLoginStage.WAITING_FOR_CALLBACK)
             val params = callback.await()
+            onStage(PlanLoginStage.CALLBACK_RECEIVED)
             val issued = params["client_id"]?.takeIf { it.isNotBlank() && it != PlanConfig.DYNAMIC_CLIENT }
             val clientId = when {
                 saved == null -> issued ?: throw AuthException(tr("The app registration didn't finish. Please try again", "앱 등록이 끝나지 않았어요. 다시 시도해 주세요"))
@@ -644,6 +664,7 @@ class PlanLogin(
             }
             // Kept at once: a code that fails later must not cost a second registration.
             if (saved == null) store.saveRegistration(PlanRegistration(clientId))
+            onStage(PlanLoginStage.EXCHANGING_CODE)
             val t = try {
                 tokens.exchange(clientId, params.getValue("code"), pkce.verifier, redirect, nonce)
             } catch (e: AuthException) {
@@ -656,6 +677,7 @@ class PlanLogin(
                 if (saved == null) store.saveRegistration(PlanRegistration(clientId, t.subject, t.email))
                 throw AuthException(tr("That's a different ChatGPT account than the one you chose", "선택한 계정과 다른 ChatGPT 계정이에요"))
             }
+            onStage(PlanLoginStage.SAVING_SESSION)
             withContext(NonCancellable) {
                 TOKENS_LOCK.withLock {
                     // Read under the lock: a refresh that was out has finished, and this is its replacement token.

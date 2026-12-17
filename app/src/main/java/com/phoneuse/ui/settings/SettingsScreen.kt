@@ -6,6 +6,7 @@ import com.phoneuse.i18n.tr
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -670,6 +671,7 @@ private fun AccountCard(
     val c = pu
     val context = LocalContext.current
     var loginJob by remember { mutableStateOf<Job?>(null) }
+    var loginStage by remember { mutableStateOf<com.phoneuse.auth.PlanLoginStage?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var keyText by remember(account.mode) { mutableStateOf("") }
     var keySaved by remember(account.mode) { mutableStateOf(false) }
@@ -691,16 +693,28 @@ private fun AccountCard(
     // [chosen] null registers a new account; [consent] asks the signed-in account for the plan permission again.
     val startSignIn: (com.phoneuse.auth.PlanRegistration?, Boolean) -> Unit = { chosen, consent ->
         error = null
+        loginStage = com.phoneuse.auth.PlanLoginStage.PREPARING_CALLBACK
         loginJob = scope.launch {
             try {
                 val current = if (consent) planStore.load() else null
                 val selected = current?.let { com.phoneuse.auth.PlanRegistration(it.clientId, it.subject, it.email) } ?: chosen
-                val signed = com.phoneuse.auth.PlanLogin(http, planStore).login(selected, consent, current?.idToken) { url ->
+                val signed = com.phoneuse.auth.PlanLogin(http, planStore).login(
+                    selected,
+                    consent,
+                    current?.idToken,
+                    onStage = { loginStage = it },
+                ) { url ->
+                    val uri = Uri.parse(url)
                     try {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        // OpenAI's Android SIWC guidance calls for the system browser through Chrome Custom Tabs.
+                        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
                     } catch (e: ActivityNotFoundException) {
-                        // Ends the sign-in now; otherwise it waits for a callback that can't come until the loopback times out.
-                        throw com.phoneuse.auth.AuthException(tr("Couldn't open the browser", "브라우저를 열 수 없어요"))
+                        // Keep a standard-browser fallback for devices without a Custom Tabs provider.
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        } catch (fallback: ActivityNotFoundException) {
+                            throw com.phoneuse.auth.AuthException(tr("Couldn't open the browser", "브라우저를 열 수 없어요"))
+                        }
                     }
                 }
                 // A run that started while the browser was up (a routine) doesn't go on under the new sign-in.
@@ -716,6 +730,7 @@ private fun AccountCard(
                 error = tr("Couldn't sign in. Please try again.", "로그인하지 못했어요. 다시 시도해 주세요.")
             } finally {
                 loginJob = null
+                loginStage = null
             }
         }
     }
@@ -772,7 +787,20 @@ private fun AccountCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), color = c.text, strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text(tr("Approve in the browser on this phone, then return here. If access is denied, check the account and workspace.", "이 기기의 브라우저에서 승인 후 앱으로 돌아오세요. 접근이 거부되면 계정과 워크스페이스를 확인해 주세요."), Modifier.weight(1f), fontSize = 14.sp, color = c.text2)
+                        Text(
+                            when (loginStage) {
+                                com.phoneuse.auth.PlanLoginStage.PREPARING_CALLBACK -> tr("Preparing the secure return address…", "안전한 로그인 반환 주소를 준비하고 있어요…")
+                                com.phoneuse.auth.PlanLoginStage.OPENING_BROWSER -> tr("Opening the system browser…", "시스템 브라우저를 열고 있어요…")
+                                com.phoneuse.auth.PlanLoginStage.WAITING_FOR_CALLBACK -> tr("Approve in the browser, then return here. Waiting for the secure callback…", "브라우저에서 승인한 뒤 여기로 돌아오세요. 안전한 로그인 응답을 기다리고 있어요…")
+                                com.phoneuse.auth.PlanLoginStage.CALLBACK_RECEIVED -> tr("The browser returned. Verifying the sign-in…", "브라우저 응답을 받았어요. 로그인을 확인하고 있어요…")
+                                com.phoneuse.auth.PlanLoginStage.EXCHANGING_CODE -> tr("Confirming authorization with OpenAI…", "OpenAI에 로그인을 확인하고 있어요…")
+                                com.phoneuse.auth.PlanLoginStage.SAVING_SESSION -> tr("Saving the ChatGPT connection…", "ChatGPT 연결을 저장하고 있어요…")
+                                null -> tr("Approve in the browser on this phone, then return here.", "이 기기의 브라우저에서 승인한 뒤 앱으로 돌아오세요.")
+                            },
+                            Modifier.weight(1f),
+                            fontSize = 14.sp,
+                            color = c.text2,
+                        )
                         PuButton(tr("Cancel", "취소"), { loginJob?.cancel() }, kind = ButtonKind.OUTLINE, height = 40.dp, radius = 12.dp, fontSize = 14)
                     }
                 } else if (account.chatGptSignedIn) {

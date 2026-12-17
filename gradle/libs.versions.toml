@@ -10,6 +10,7 @@ datastore = "1.3.0"
 lifecycle = "2.10.0"
 savedstate = "1.5.0"
 activityCompose = "1.13.0"
+browser = "1.10.0"
 junit = "4.13.2"
 exifinterface = "1.4.2"
 osmdroid = "6.1.20"
@@ -28,6 +29,7 @@ compose-foundation = { module = "androidx.compose.foundation:foundation" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
 compose-ui-text-google-fonts = { module = "androidx.compose.ui:ui-text-google-fonts" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+browser = { module = "androidx.browser:browser", version.ref = "browser" }
 fragment = { module = "androidx.fragment:fragment", version.ref = "fragment" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
