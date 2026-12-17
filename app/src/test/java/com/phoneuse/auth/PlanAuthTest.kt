@@ -867,6 +867,27 @@ class PlanAuthTest {
 
     // One registration per ChatGPT account (accounts and sessions page).
 
+    @Test fun loginReportsTheCallbackStagesWithoutExposingOauthValues() = runBlocking {
+        val stages = CopyOnWriteArrayList<PlanLoginStage>()
+        val store = MemoryPlanStore()
+        val signed = PlanLogin(http, store, tokenClient(), port = 0).login(onStage = { stages += it }) { url ->
+            val q = query(url)
+            server.enqueue(tokenAnswer(q.getValue("nonce")!!))
+            back(q, "SENSITIVE_TEST_CODE", "oaiapp_1")
+        }
+        assertEquals("oaiapp_1", signed.clientId)
+        assertTrue(stages.contains(PlanLoginStage.PREPARING_CALLBACK))
+        assertTrue(stages.contains(PlanLoginStage.CALLBACK_SERVER_READY))
+        assertTrue(stages.contains(PlanLoginStage.OPENING_BROWSER))
+        assertTrue(stages.contains(PlanLoginStage.WAITING_FOR_CALLBACK))
+        assertTrue(stages.contains(PlanLoginStage.CALLBACK_CONNECTION_RECEIVED))
+        assertTrue(stages.contains(PlanLoginStage.CALLBACK_REQUEST_RECEIVED))
+        assertTrue(stages.contains(PlanLoginStage.CALLBACK_RECEIVED))
+        assertTrue(stages.contains(PlanLoginStage.EXCHANGING_CODE))
+        assertTrue(stages.contains(PlanLoginStage.SAVING_SESSION))
+        assertTrue(!stages.toString().contains("SENSITIVE_TEST_CODE"))
+    }
+
     @Test fun anotherAccountRegistersItsOwnClientAndLeavesTheFirstOneAlone() = runBlocking {
         val first = PlanRegistration("oaiapp_1", "user-1", "a@b.c")
         val store = MemoryPlanStore(null, first)
