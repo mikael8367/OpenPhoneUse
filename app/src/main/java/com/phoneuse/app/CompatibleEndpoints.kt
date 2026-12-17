@@ -16,18 +16,32 @@ object CompatibleEndpoints {
      * 2026-12-07; each needs a model with tool calling (most list several without it).
      */
     val PRESETS = listOf(
+        Preset("OpenRouter", "https://openrouter.ai/api/v1/"),
+        Preset("DeepSeek", "https://api.deepseek.com/"),
+        Preset("Groq", "https://api.groq.com/openai/v1/"),
+        Preset("Mistral", "https://api.mistral.ai/v1/"),
+        Preset("Together AI", "https://api.together.ai/v1/"),
+        Preset("Cerebras", "https://api.cerebras.ai/v1/"),
+        Preset("Fireworks", "https://api.fireworks.ai/inference/v1/"),
+        // International Moonshot API; China-platform keys are not interchangeable.
+        Preset("Kimi", "https://api.moonshot.ai/v1/"),
+        Preset("Z.ai (GLM)", "https://api.z.ai/api/paas/v4/"),
+        // Alibaba Cloud Model Studio, international region.
+        Preset("Qwen", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/"),
+        Preset("Hugging Face", "https://router.huggingface.co/v1/"),
+        Preset("SambaNova", "https://api.sambanova.ai/v1/"),
+        Preset("Nebius", "https://api.studio.nebius.com/v1/"),
+        Preset("SiliconFlow", "https://api.siliconflow.com/v1/"),
         Preset("MiniMax", "https://api.minimax.io/v1/"),
         Preset("NVIDIA", "https://integrate.api.nvidia.com/v1/"),
         Preset("DeepInfra", "https://api.deepinfra.com/v1/openai/"),
         Preset("Cohere", "https://api.cohere.ai/compatibility/v1/"),
         Preset("Upstage", "https://api.upstage.ai/v1/"),
-        // HyperCLOVA X takes a CLOVA Studio API key; only its HCX-005 and HCX-DASH-002 models call tools.
+        // HyperCLOVA X takes a CLOVA Studio API key; choose a model with tool-call support.
         Preset("CLOVA Studio", "https://clovastudio.stream.ntruss.com/v1/openai/"),
         Preset("Ollama", "http://localhost:11434/v1/", needsKey = false),
         Preset("LM Studio", "http://localhost:1234/v1/", needsKey = false),
-        // Tool calls need `--enable-auto-tool-choice --tool-call-parser <name>` at launch.
         Preset("vLLM", "http://localhost:8000/v1/", needsKey = false),
-        // Tool calls need `--jinja`. Newer builds may use another port; enter the one the server prints.
         Preset("llama.cpp", "http://localhost:8080/v1/", needsKey = false),
         Preset("Jan", "http://localhost:1337/v1/", needsKey = false),
     )

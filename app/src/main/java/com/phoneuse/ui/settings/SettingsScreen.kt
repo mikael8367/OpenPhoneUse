@@ -800,27 +800,6 @@ private fun AccountCard(
             account.mode,
             choose,
         )
-        Text(tr("More API providers", "Mais provedores com API"), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = c.textSub)
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            for (mode in ModelProviders.additionalModes) {
-                val selected = account.mode == mode
-                val chipShape = RoundedCornerShape(10.dp)
-                Text(
-                    ModelProviders.label(mode),
-                    Modifier
-                        .clip(chipShape)
-                        .background(if (selected) c.accentSoft else Color.Transparent)
-                        .border(1.dp, if (selected) c.accentBorder else c.inputBorder, chipShape)
-                        .selectable(selected = selected, role = Role.RadioButton) { choose(mode) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    fontSize = 13.5.sp,
-                    color = if (selected) c.accentText else c.text2,
-                )
-            }
-        }
         when (account.mode) {
             AuthMode.CHATGPT -> {
                 if (loginJob != null) {

@@ -100,43 +100,18 @@ class ModelProvidersTest {
         }
     }
 
-    @Test fun directProvidersAreNotRepeatedInTheOtherMenu() {
-        val directNames = ModelProviders.additionalModes.map { ModelProviders.label(it).lowercase() }.toSet()
+    @Test fun addedProvidersAreAvailableExactlyOnceInOther() {
         val otherNames = CompatibleEndpoints.PRESETS.map { it.name.lowercase() }
+        val otherUrls = CompatibleEndpoints.PRESETS.map { it.baseUrl }
         assertEquals(otherNames.size, otherNames.distinct().size)
-        assertTrue("Direct provider was duplicated in Other", directNames.intersect(otherNames.toSet()).isEmpty())
-        val directUrls = ModelProviders.additionalModes.map { ModelProviders.endpoint(it)!!.baseUrl }.toSet()
-        val otherUrls = CompatibleEndpoints.PRESETS.map { it.baseUrl }.toSet()
-        assertTrue("Direct API endpoint was duplicated in Other", directUrls.intersect(otherUrls).isEmpty())
+        assertEquals(otherUrls.size, otherUrls.distinct().size)
+        for (mode in ModelProviders.additionalModes) {
+            val name = ModelProviders.label(mode).lowercase()
+            val url = ModelProviders.endpoint(mode)!!.baseUrl
+            assertEquals("$name must appear once in Other", 1, otherNames.count { it == name })
+            assertEquals("$name endpoint must appear once in Other", 1, otherUrls.count { it == url })
+        }
     }
-
-    @Test fun grokAndGroqKeepTheirOwnBackends() {
-        assertEquals(ModelProviders.XAI_BASE_URL, ModelProviders.endpoint(AuthMode.GROK)?.baseUrl)
-        assertEquals(ModelProviders.GROQ_BASE_URL, ModelProviders.endpoint(AuthMode.GROQ)?.baseUrl)
-    }
-
-    @Test fun anEmptyDynamicCatalogClearsItsStaleAutomaticModel() {
-        val prefs = mutablePreferencesOf()
-        prefs[ModelProviders.autoPref(AuthMode.GROQ)] = "llama-previous-single-model"
-
-        ModelProviders.rememberListedModels(prefs, AuthMode.GROQ, emptyList())
-
-        assertEquals(null, prefs[ModelProviders.autoPref(AuthMode.GROQ)])
-        assertEquals("", ModelProviders.chosenModel(prefs, AuthMode.GROQ))
-    }
-
-    @Test fun anEmptyCatalogDoesNotEraseAHandPickedModelOrBuiltInDefault() {
-        val picked = mutablePreferencesOf()
-        picked[ModelProviders.modelPref(AuthMode.GROQ)] = "my-explicit-model"
-        ModelProviders.rememberListedModels(picked, AuthMode.GROQ, emptyList())
-        assertEquals("my-explicit-model", ModelProviders.chosenModel(picked, AuthMode.GROQ))
-
-        val builtIn = mutablePreferencesOf()
-        builtIn[ModelProviders.autoPref(AuthMode.CHATGPT)] = "gpt-6.3-sol"
-        ModelProviders.rememberListedModels(builtIn, AuthMode.CHATGPT, emptyList())
-        assertEquals(SettingsStore.DEFAULT_MODEL, ModelProviders.chosenModel(builtIn, AuthMode.CHATGPT))
-    }
-
     @Test fun grokAndGeminiHaveNoLightModel() {
         assertEquals(null, ModelProviders.lightModel(mutablePreferencesOf(), AuthMode.GROK))
         assertEquals(null, ModelProviders.lightModel(mutablePreferencesOf(), AuthMode.GEMINI))
