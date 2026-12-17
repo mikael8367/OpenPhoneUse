@@ -51,7 +51,12 @@ class GithubApi(
     suspend fun tree(repository: String, branch: String, prefix: String? = null): Pair<List<GithubTreeEntry>, Boolean> {
         val (owner, repo) = splitRepo(repository)
         validateBranch(branch)
-        val o = getObject(url("repos", owner, repo, "git", "trees", branch, query = mapOf("recursive" to "1")))
+        // Resolve a branch/ref to the Git tree SHA; the Git Trees endpoint does not accept a branch name.
+        val commit = getObject(refUrl(listOf("repos", owner, repo, "commits"), branch))
+        val commitData = commit["commit"] as? JsonObject ?: throw GithubApiException("O GitHub não retornou os dados do commit.")
+        val treeData = commitData["tree"] as? JsonObject ?: throw GithubApiException("O GitHub não retornou o SHA da árvore.")
+        val treeSha = treeData.required("sha")
+        val o = getObject(url("repos", owner, repo, "git", "trees", treeSha, query = mapOf("recursive" to "1")))
         val entries = (o["tree"] as? JsonArray).orEmpty().mapNotNull { el ->
             val item = el as? JsonObject ?: return@mapNotNull null
             val path = item.string("path") ?: return@mapNotNull null
@@ -133,10 +138,20 @@ class GithubApi(
         }
         return body
     }
+    private fun builder() = HttpUrl.Builder().scheme(baseUrl.scheme).host(baseUrl.host).port(baseUrl.port)
+
     private fun url(vararg parts: String, query: Map<String, String> = emptyMap()): HttpUrl {
-        val b = HttpUrl.Builder().scheme(baseUrl.scheme).host(baseUrl.host).port(baseUrl.port)
+        val b = builder()
         parts.forEach { part -> part.split('/').filter(String::isNotEmpty).forEach(b::addPathSegment) }
         query.forEach { (k, v) -> b.addQueryParameter(k, v) }
+        return b.build()
+    }
+
+    /** Keep a Git ref with slashes encoded as one path parameter. */
+    private fun refUrl(prefix: List<String>, ref: String): HttpUrl {
+        val b = builder()
+        prefix.forEach(b::addPathSegment)
+        b.addPathSegment(ref)
         return b.build()
     }
     private fun splitRepo(value: String): Pair<String, String> {
