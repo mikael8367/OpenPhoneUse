@@ -15,7 +15,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import kotlinx.serialization.json.add
 
 /** GitHub tools offered to whichever model is selected for the current OpenPhoneUse run. */
 class GithubTools(private val api: GithubApi) {
@@ -42,7 +41,7 @@ class GithubTools(private val api: GithubApi) {
             "github_list_repositories" -> {
                 val repos = api.repositories()
                 ok(if (repos.isEmpty()) "No repositories are available to this token." else repos.joinToString("\n") {
-                    "${it.fullName} · default branch: ${it.defaultBranch} · ${if (it.private) "private" else "public"}" +
+                    "${it.fullName} · default branch: ${it.defaultBranch} · ${if (it.isPrivate) "private" else "public"}" +
                         it.description?.takeIf(String::isNotBlank)?.let { d -> " · ${d.take(160)}" }.orEmpty()
                 })
             }
