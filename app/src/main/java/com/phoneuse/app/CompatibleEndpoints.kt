@@ -30,7 +30,7 @@ object CompatibleEndpoints {
         Preset("Qwen", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/"),
         Preset("Hugging Face", "https://router.huggingface.co/v1/"),
         Preset("SambaNova", "https://api.sambanova.ai/v1/"),
-        Preset("Nebius", "https://api.studio.nebius.com/v1/"),
+        Preset("Nebius", "https://api.tokenfactory.nebius.com/v1/"),
         Preset("SiliconFlow", "https://api.siliconflow.com/v1/"),
         Preset("MiniMax", "https://api.minimax.io/v1/"),
         Preset("NVIDIA", "https://integrate.api.nvidia.com/v1/"),
