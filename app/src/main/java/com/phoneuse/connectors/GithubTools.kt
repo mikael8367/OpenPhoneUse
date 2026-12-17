@@ -2,6 +2,7 @@ package com.phoneuse.connectors
 
 import com.phoneuse.i18n.tr
 import com.phoneuse.agent.ActionFact
+import com.phoneuse.agent.ConfirmPolicyGate
 import com.phoneuse.agent.ToolResult
 import com.phoneuse.agent.UserGate
 import com.phoneuse.model.ToolSpec
@@ -72,7 +73,9 @@ class GithubTools(private val api: GithubApi) {
                 val preview = if (content.length <= CONFIRM_CHARS) content else
                     content.take(CONFIRM_CHARS) + tr("… (${content.length - CONFIRM_CHARS} more characters)", "… (${content.length - CONFIRM_CHARS}자 더 있음)")
                 val summary = "GitHub $operation\n$repo\nBranch: ${branch ?: "(default)"}\nPath: $path\nCommit: $message\nContent:\n$preview"
-                if (!gate.confirm(RiskCategory.CHANGE, summary)) {
+                val confirmed = if (gate is ConfirmPolicyGate) gate.confirmRequired(RiskCategory.CHANGE, summary)
+                    else gate.confirm(RiskCategory.CHANGE, summary)
+                if (!confirmed) {
                     ToolResult("CANCELLED by user; no GitHub change was made.", null, null, null, fact = ActionFact.Declined)
                 } else {
                     val commit = api.writeFile(repo, path, content, message, branch, sha)
