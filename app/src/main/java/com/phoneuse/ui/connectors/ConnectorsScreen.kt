@@ -582,8 +582,8 @@ private fun GithubDialog(
                 }
                 Text(
                     tr(
-                        "Create a fine-grained personal access token. Grant Metadata: Read-only and Contents: Read and write only for the repositories you want the AI to access.",
-                        "Fine-grained 개인용 액세스 토큰을 만드세요. AI가 접근할 저장소에만 Metadata: 읽기 전용, Contents: 읽기 및 쓰기 권한을 주세요."
+                        "Create a fine-grained personal access token. Grant Metadata: Read-only and Contents: Read and write only for the repositories you want the AI to access. Editing .github/workflows files also requires Workflows: Read and write.",
+                        "Fine-grained 개인용 액세스 토큰을 만드세요. AI가 접근할 저장소에만 Metadata: 읽기 전용, Contents: 읽기 및 쓰기 권한을 주세요. .github/workflows 파일을 편집하려면 Workflows: 읽기 및 쓰기 권한도 필요해요."
                     ),
                     fontSize = 12.5.sp, lineHeight = 18.sp, color = c.textSub,
                 )
