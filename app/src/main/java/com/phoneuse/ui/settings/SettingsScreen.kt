@@ -805,7 +805,7 @@ private fun AccountCard(
                         Text(
                             when (loginStage) {
                                 com.phoneuse.auth.PlanLoginStage.PREPARING_CALLBACK -> tr("Preparing the secure return address…", "안전한 로그인 반환 주소를 준비하고 있어요…")
-                                com.phoneuse.auth.PlanLoginStage.CALLBACK_SERVER_READY -> tr("Local callback server is listening on 127.0.0.1:1455.", "로컬 로그인 반환 서버가 127.0.0.1:1455에서 대기 중이에요.")
+                                com.phoneuse.auth.PlanLoginStage.CALLBACK_SERVER_READY -> tr("The local callback server is ready.", "로컬 로그인 반환 서버가 준비되었어요.")
                                 com.phoneuse.auth.PlanLoginStage.OPENING_BROWSER -> tr("Opening the system browser…", "시스템 브라우저를 열고 있어요…")
                                 com.phoneuse.auth.PlanLoginStage.WAITING_FOR_CALLBACK -> tr("Approve in the browser, then return here. Waiting for the secure callback…", "브라우저에서 승인한 뒤 여기로 돌아오세요. 안전한 로그인 응답을 기다리고 있어요…")
                                 com.phoneuse.auth.PlanLoginStage.APP_RESUMED_WITHOUT_CALLBACK -> tr("You returned to the app, but the local callback has not arrived yet. The app is still listening.", "앱으로 돌아왔지만 로컬 로그인 응답이 아직 도착하지 않았어요. 앱은 계속 대기 중이에요.")
