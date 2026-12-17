@@ -575,8 +575,16 @@ class PlanAuth(
 /** Visible, non-sensitive checkpoints for the ChatGPT browser sign-in flow. */
 enum class PlanLoginStage {
     PREPARING_CALLBACK,
+    CALLBACK_SERVER_READY,
     OPENING_BROWSER,
     WAITING_FOR_CALLBACK,
+    APP_RESUMED_WITHOUT_CALLBACK,
+    CALLBACK_CONNECTION_RECEIVED,
+    CALLBACK_REQUEST_RECEIVED,
+    CALLBACK_PATH_REJECTED,
+    CALLBACK_STATE_REJECTED,
+    CALLBACK_REQUEST_REJECTED,
+    CALLBACK_TIMED_OUT,
     CALLBACK_RECEIVED,
     EXCHANGING_CODE,
     SAVING_SESSION,
@@ -630,11 +638,14 @@ class PlanLogin(
     }
 
     /** Binds the loopback. Only the port may vary, and only for a later sign-in: a first registration stays on [port]. */
-    private fun openLoopback(returning: Boolean): LoopbackServer = try {
-        LoopbackServer(port).also { it.open() }
+    private fun openLoopback(
+        returning: Boolean,
+        onEvent: (LoopbackServerEvent) -> Unit,
+    ): LoopbackServer = try {
+        LoopbackServer(port, onEvent = onEvent).also { it.open() }
     } catch (e: AuthException) {
         if (returning) {
-            LoopbackServer(0).also { it.open() }
+            LoopbackServer(0, onEvent = onEvent).also { it.open() }
         } else {
             throw AuthException(tr("The first sign-in needs port $port, and another app may be using it. Close that app and try again", "첫 로그인에는 포트 $port 이(가) 필요한데 다른 앱이 쓰고 있는 것 같아요. 그 앱을 닫고 다시 시도해 주세요"))
         }
@@ -647,7 +658,24 @@ class PlanLogin(
         val pkce = Pkce.generate()
         val state = Pkce.state()
         val nonce = Pkce.state()
-        val server = openLoopback(returning = account != null)
+        val server = openLoopback(returning = account != null) { event ->
+            when (event) {
+                LoopbackServerEvent.LISTENING -> onStage(PlanLoginStage.CALLBACK_SERVER_READY)
+                LoopbackServerEvent.CONNECTION_RECEIVED -> onStage(PlanLoginStage.CALLBACK_CONNECTION_RECEIVED)
+                LoopbackServerEvent.REQUEST_RECEIVED -> onStage(PlanLoginStage.CALLBACK_REQUEST_RECEIVED)
+                LoopbackServerEvent.UNEXPECTED_PATH -> onStage(PlanLoginStage.CALLBACK_PATH_REJECTED)
+                LoopbackServerEvent.STATE_MISMATCH -> onStage(PlanLoginStage.CALLBACK_STATE_REJECTED)
+                LoopbackServerEvent.INVALID_REQUEST,
+                LoopbackServerEvent.NON_GET_REQUEST,
+                LoopbackServerEvent.REQUEST_LINE_UNAVAILABLE,
+                LoopbackServerEvent.DUPLICATE_PARAMETERS,
+                LoopbackServerEvent.PROVIDER_ERROR,
+                LoopbackServerEvent.MISSING_CODE -> onStage(PlanLoginStage.CALLBACK_REQUEST_REJECTED)
+                LoopbackServerEvent.TIMED_OUT -> onStage(PlanLoginStage.CALLBACK_TIMED_OUT)
+                LoopbackServerEvent.BIND_FAILED,
+                LoopbackServerEvent.CALLBACK_ACCEPTED -> Unit
+            }
+        }
         val redirect = "http://127.0.0.1:${server.localPort}/auth/callback"
         val callback = async(Dispatchers.IO) { server.awaitCallback(state) }
         try {
