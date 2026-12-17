@@ -59,8 +59,24 @@ class ModelProvidersTest {
         ), modes)
         assertEquals(modes.size, modes.map { ModelProviders.secretName(it) }.toSet().size)
         assertEquals(modes.size, modes.map { ModelProviders.modelPref(it).name }.toSet().size)
+        val expectedEndpoints = mapOf(
+            AuthMode.OPENROUTER to ModelProviders.OPENROUTER_BASE_URL,
+            AuthMode.DEEPSEEK to ModelProviders.DEEPSEEK_BASE_URL,
+            AuthMode.GROQ to ModelProviders.GROQ_BASE_URL,
+            AuthMode.MISTRAL to ModelProviders.MISTRAL_BASE_URL,
+            AuthMode.TOGETHER to ModelProviders.TOGETHER_BASE_URL,
+            AuthMode.CEREBRAS to ModelProviders.CEREBRAS_BASE_URL,
+            AuthMode.FIREWORKS to ModelProviders.FIREWORKS_BASE_URL,
+            AuthMode.KIMI to ModelProviders.KIMI_BASE_URL,
+            AuthMode.ZAI to ModelProviders.ZAI_BASE_URL,
+            AuthMode.QWEN to ModelProviders.QWEN_BASE_URL,
+            AuthMode.HUGGINGFACE to ModelProviders.HUGGINGFACE_BASE_URL,
+            AuthMode.SAMBANOVA to ModelProviders.SAMBANOVA_BASE_URL,
+            AuthMode.NEBIUS to ModelProviders.NEBIUS_BASE_URL,
+            AuthMode.SILICONFLOW to ModelProviders.SILICONFLOW_BASE_URL,
+        )
         for (mode in modes) {
-            assertTrue(mode.name, ModelProviders.endpoint(mode)!!.baseUrl.startsWith("https://"))
+            assertEquals(mode.name, expectedEndpoints.getValue(mode), ModelProviders.endpoint(mode)?.baseUrl)
             assertFalse(mode.name, ModelProviders.supportsFast(mode))
             assertFalse(mode.name, ModelProviders.supportsAuto(mode))
             assertEquals(mode.name, "", ModelProviders.defaultModel(mode))
@@ -92,6 +108,33 @@ class ModelProvidersTest {
         val directUrls = ModelProviders.additionalModes.map { ModelProviders.endpoint(it)!!.baseUrl }.toSet()
         val otherUrls = CompatibleEndpoints.PRESETS.map { it.baseUrl }.toSet()
         assertTrue("Direct API endpoint was duplicated in Other", directUrls.intersect(otherUrls).isEmpty())
+    }
+
+    @Test fun grokAndGroqKeepTheirOwnBackends() {
+        assertEquals(ModelProviders.XAI_BASE_URL, ModelProviders.endpoint(AuthMode.GROK)?.baseUrl)
+        assertEquals(ModelProviders.GROQ_BASE_URL, ModelProviders.endpoint(AuthMode.GROQ)?.baseUrl)
+    }
+
+    @Test fun anEmptyDynamicCatalogClearsItsStaleAutomaticModel() {
+        val prefs = mutablePreferencesOf()
+        prefs[ModelProviders.autoPref(AuthMode.GROQ)] = "llama-previous-single-model"
+
+        ModelProviders.rememberListedModels(prefs, AuthMode.GROQ, emptyList())
+
+        assertEquals(null, prefs[ModelProviders.autoPref(AuthMode.GROQ)])
+        assertEquals("", ModelProviders.chosenModel(prefs, AuthMode.GROQ))
+    }
+
+    @Test fun anEmptyCatalogDoesNotEraseAHandPickedModelOrBuiltInDefault() {
+        val picked = mutablePreferencesOf()
+        picked[ModelProviders.modelPref(AuthMode.GROQ)] = "my-explicit-model"
+        ModelProviders.rememberListedModels(picked, AuthMode.GROQ, emptyList())
+        assertEquals("my-explicit-model", ModelProviders.chosenModel(picked, AuthMode.GROQ))
+
+        val builtIn = mutablePreferencesOf()
+        builtIn[ModelProviders.autoPref(AuthMode.CHATGPT)] = "gpt-6.3-sol"
+        ModelProviders.rememberListedModels(builtIn, AuthMode.CHATGPT, emptyList())
+        assertEquals(SettingsStore.DEFAULT_MODEL, ModelProviders.chosenModel(builtIn, AuthMode.CHATGPT))
     }
 
     @Test fun grokAndGeminiHaveNoLightModel() {
