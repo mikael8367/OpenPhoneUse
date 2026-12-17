@@ -106,28 +106,28 @@ class LoopbackServer(
                     diagnostics.connections == 0 ->
                         tr(
                             "The browser never reached the local callback server. A VPN, proxy or network filter may be blocking access to this phone's loopback address.",
-                            "O navegador não alcançou o servidor local de retorno. Uma VPN, proxy ou filtro de rede pode estar bloqueando o endereço local deste aparelho.",
+                            "브라우저가 로컬 로그인 반환 서버에 도달하지 못했어요. VPN, 프록시 또는 네트워크 필터가 기기의 로컬 주소 접근을 차단하고 있을 수 있어요.",
                         )
                     diagnostics.requestLines == 0 ->
                         tr(
                             "A connection reached the local server, but no complete HTTP request was received.",
-                            "Uma conexão chegou ao servidor local, mas nenhuma solicitação HTTP completa foi recebida.",
+                            "로컬 서버에 연결되었지만 완전한 HTTP 요청을 받지 못했어요.",
                         )
                     diagnostics.rejectedRequests > 0 ->
                         tr(
                             "The local server received a request, but it did not match the expected OAuth callback. The request was not accepted.",
-                            "O servidor local recebeu uma solicitação, mas ela não correspondeu ao retorno OAuth esperado. A solicitação não foi aceita.",
+                            "로컬 서버가 요청을 받았지만 예상한 OAuth 콜백과 일치하지 않아 수락하지 않았어요.",
                         )
                     else ->
                         tr(
                             "The local server received browser traffic but no valid OAuth callback.",
-                            "O servidor local recebeu tráfego do navegador, mas nenhum retorno OAuth válido.",
+                            "로컬 서버가 브라우저 트래픽을 받았지만 유효한 OAuth 콜백은 받지 못했어요.",
                         )
                 }
                 throw AuthException(
                     tr(
                         "Sign-in timed out waiting for the browser. $detail Start again on this phone and return to the app after approval.",
-                        "O tempo de login terminou enquanto o app aguardava o navegador. $detail Inicie novamente neste aparelho e volte ao app após a aprovação.",
+                        "브라우저 응답을 기다리다 로그인 시간이 초과되었어요. $detail 이 기기에서 다시 로그인하고 승인 후 앱으로 돌아와 주세요.",
                     ),
                 )
             }
