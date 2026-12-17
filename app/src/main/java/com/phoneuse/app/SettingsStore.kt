@@ -314,12 +314,7 @@ class SettingsStore internal constructor(
 
     /** Keeps the newest default and light model of [mode] that its own model list [listed] holds. */
     suspend fun rememberListedModels(mode: AuthMode, listed: List<String>) {
-        if (listed.isEmpty()) return
-        val (default, light) = ModelProviders.upgrades(mode, listed)
-        store.edit { prefs ->
-            if (default != null) prefs[ModelProviders.autoPref(mode)] = default else prefs.remove(ModelProviders.autoPref(mode))
-            if (light != null) prefs[ModelProviders.autoLightPref(mode)] = light else prefs.remove(ModelProviders.autoLightPref(mode))
-        }
+        store.edit { prefs -> ModelProviders.rememberListedModels(prefs, mode, listed) }
     }
 
     /** The quick model of the chosen provider, following its newest; null = it has none. */

@@ -1,5 +1,6 @@
 package com.phoneuse.app
 
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.phoneuse.i18n.tr
@@ -187,6 +188,13 @@ object ModelProviders {
     fun upgrades(mode: AuthMode, listed: List<String>): Pair<String?, String?> =
         if (mode == AuthMode.COMPATIBLE || mode in ADDITIONAL_MODES) listed.singleOrNull() to null
         else ModelUpgrade.newest(defaultModel(mode), listed) to lightModel(mode)?.let { ModelUpgrade.newest(it, listed) }
+
+    /** Updates only automatic model choices from a successful catalog response, including an empty catalog. */
+    fun rememberListedModels(prefs: MutablePreferences, mode: AuthMode, listed: List<String>) {
+        val (default, light) = upgrades(mode, listed)
+        if (default != null) prefs[autoPref(mode)] = default else prefs.remove(autoPref(mode))
+        if (light != null) prefs[autoLightPref(mode)] = light else prefs.remove(autoLightPref(mode))
+    }
 
     /** Ids offered before (and beside) the provider's own list. */
     fun presets(mode: AuthMode): List<String> = when (mode) {
