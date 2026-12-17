@@ -869,6 +869,50 @@ class ToolExecutorTest {
         assertEquals(2, gate.confirms.size)
     }
 
+    @Test fun pinchOnPaymentControlAsksBeforeTouchingAndHonorsDecline() = runTest {
+        val (dev, gate, ex) = setup(snap("결제하기"))
+        gate.confirmResult = false
+        val result = ex.execute(call("pinch", """{"x":200,"y":130,"zoom":"in"}"""), screenOf(snap("결제하기")))
+        assertEquals("CANCELLED by user", result.output)
+        assertEquals(RiskCategory.MONEY, gate.confirms.single().first)
+        assertEquals("pinch: 결제하기", gate.confirms.single().second)
+        assertTrue(dev.calls.none { it.startsWith("pinch(") })
+    }
+
+    @Test fun confirmedSwipeStopsIfItsEndTargetChanges() = runTest {
+        val before = snap("결제하기", "B", "D")
+        val after = snap("결제하기", "B", "삭제")
+        val (dev, gate, ex) = setup(before, after)
+        val result = ex.execute(
+            call("swipe", """{"x1":200,"y1":130,"x2":200,"y2":330}"""), screenOf(before),
+        )
+        assertEquals(1, gate.confirms.size)
+        assertEquals(ActionFact.TargetChanged, result.fact)
+        assertTrue(dev.calls.none { it.startsWith("swipe(") })
+    }
+
+    @Test fun confirmedPinchStopsIfItsContactChanges() = runTest {
+        val before = snap("결제하기")
+        val after = snap("Enviar dinheiro")
+        val (dev, gate, ex) = setup(before, after)
+        val result = ex.execute(call("pinch", """{"x":200,"y":130,"zoom":"in"}"""), screenOf(before))
+        assertEquals(1, gate.confirms.size)
+        assertEquals(ActionFact.TargetChanged, result.fact)
+        assertTrue(dev.calls.none { it.startsWith("pinch(") })
+    }
+
+    @Test fun swipeRejectsOutOfRangeDurationBeforeDispatch() = runTest {
+        val (dev, _, ex) = setup()
+        for (duration in listOf(0, -1, 10_001)) {
+            val result = ex.execute(
+                call("swipe", """{"x1":200,"y1":130,"x2":400,"y2":130,"duration_ms":$duration}"""),
+                screenOf(base),
+            )
+            assertTrue(result.output, result.output.startsWith("ERROR: invalid arguments: duration_ms"))
+        }
+        assertTrue(dev.calls.none { it.startsWith("swipe(") })
+    }
+
     @Test fun pinchZoomsInOrOutAroundThePoint() = runTest {
         val (dev, gate, ex) = setup()
         assertTrue(ex.execute(call("pinch", """{"x":540,"y":900,"zoom":"in"}"""), screenOf(base)).output.startsWith("OK"))
