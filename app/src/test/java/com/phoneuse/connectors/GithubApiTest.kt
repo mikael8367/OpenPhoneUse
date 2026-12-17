@@ -45,6 +45,23 @@ class GithubApiTest {
         assertEquals("blob123", file.sha)
     }
 
+    @Test fun resolvesBranchToTreeShaBeforeListingPaths() = runBlocking {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(
+            """{"commit":{"tree":{"sha":"tree123"}}}""",
+        ))
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(
+            """{"truncated":false,"tree":[{"path":"src","type":"tree"},{"path":"src/Main.kt","type":"blob","size":20},{"path":"README.md","type":"blob","size":10}]}""",
+        ))
+        val (entries, truncated) = api().tree("acme/app", "feature/test", "src")
+        val first = server.takeRequest()
+        val second = server.takeRequest()
+        assertEquals("/repos/acme/app/commits/feature%2Ftest", first.requestUrl!!.encodedPath)
+        assertEquals("/repos/acme/app/git/trees/tree123", second.requestUrl!!.encodedPath)
+        assertEquals("1", second.requestUrl!!.queryParameter("recursive"))
+        assertEquals(listOf("src", "src/Main.kt"), entries.map { it.path })
+        assertTrue(!truncated)
+    }
+
     @Test fun writeIncludesCommitMessageContentBranchAndExistingSha() = runBlocking {
         server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(
             """{"commit":{"sha":"commit123","html_url":"https://github.com/acme/app/commit/commit123"}}""",
