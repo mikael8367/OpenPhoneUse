@@ -38,7 +38,7 @@ class Connectors(
     val google = GoogleAuth(http, store, now = now)
     private val googleApi = GoogleApi(http, token = { google.accessToken() })
     private val googleTools = GoogleTools(googleApi)
-    private val githubApi = GithubApi(http) { store.github.value?.token }
+    private val githubApi = GithubApi(http, token = { store.github.value?.token })
     private val githubTools = GithubTools(githubApi)
     val registry = McpRegistry(clientFor = { server -> McpClient(http, server.url, token = { tokenFor(server.id) }) })
 
@@ -132,7 +132,7 @@ class Connectors(
         require(clean.startsWith("github_pat_") || clean.startsWith("ghp_") || clean.startsWith("gho_")) {
             tr("Enter a GitHub personal access token.", "GitHub 개인용 액세스 토큰을 입력해 주세요.")
         }
-        val profile = GithubApi(http) { clean }.profile()
+        val profile = GithubApi(http, token = { clean }).profile()
         store.updateGithub { GithubConfig(clean, profile.login, profile.name) }
     }
 
