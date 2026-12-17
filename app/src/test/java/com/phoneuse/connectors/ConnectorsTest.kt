@@ -2,6 +2,7 @@ package com.phoneuse.connectors
 
 import com.phoneuse.agent.ActionFact
 import com.phoneuse.agent.FakeUserGate
+import com.phoneuse.agent.ConfirmPolicyGate
 import com.phoneuse.auth.OAuthTokenSet
 import com.phoneuse.mcp.McpException
 import com.phoneuse.mcp.McpOAuthState
@@ -178,6 +179,26 @@ class ConnectorsTest {
         assertEquals(ActionFact.Declined, result.fact)
         assertTrue(result.output, result.output.contains("no GitHub change"))
         assertEquals(RiskCategory.CHANGE, gate.confirms.single().first)
+    }
+
+    @Test fun githubWriteAlwaysPromptsEvenWhenOptionalChangesAreConfiguredWithoutConfirmation() = runBlocking {
+        val s = store()
+        s.updateGithub { GithubConfig("github_pat_example_never_real", "mikael", "Mikael") }
+        val tools = Connectors(OkHttpClient(), s).forRun()!!
+        val inner = FakeUserGate().apply { confirmResult = false }
+        val gate = ConfirmPolicyGate(inner, claimed = true) { false }
+        val args = JsonObject(
+            mapOf(
+                "repository" to JsonPrimitive("owner/repository"),
+                "path" to JsonPrimitive("README.md"),
+                "content" to JsonPrimitive("new content"),
+                "message" to JsonPrimitive("Update README"),
+            ),
+        )
+        val result = tools.call("github_write_file", args, gate)
+        assertEquals(ActionFact.Declined, result.fact)
+        assertEquals(RiskCategory.CHANGE, inner.confirms.single().first)
+        assertTrue(result.output.contains("no GitHub change"))
     }
 
     @Test fun githubTokenIsEncryptedByTheConnectorStoreAndRedactedFromToString() = runBlocking {
