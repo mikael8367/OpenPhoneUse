@@ -4,6 +4,7 @@ import com.phoneuse.mcp.callCancellable
 import com.phoneuse.mcp.readCapped
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -18,7 +19,11 @@ data class GithubCommit(val sha: String, val htmlUrl: String?)
 class GithubApiException(message: String, val status: Int? = null) : Exception(message)
 
 /** GitHub REST client. The token is supplied per request and is never logged or included in toString(). */
-class GithubApi(private val http: OkHttpClient, private val token: suspend () -> String?) {
+class GithubApi(
+    private val http: OkHttpClient,
+    private val token: suspend () -> String?,
+    private val baseUrl: HttpUrl = "https://api.github.com".toHttpUrl(),
+) {
     suspend fun profile(): GithubProfile {
         val o = getObject(url("user"))
         return GithubProfile(o.required("login"), o.string("name"))
@@ -129,7 +134,7 @@ class GithubApi(private val http: OkHttpClient, private val token: suspend () ->
         return body
     }
     private fun url(vararg parts: String, query: Map<String, String> = emptyMap()): HttpUrl {
-        val b = HttpUrl.Builder().scheme("https").host("api.github.com")
+        val b = HttpUrl.Builder().scheme(baseUrl.scheme).host(baseUrl.host).port(baseUrl.port)
         parts.forEach { part -> part.split('/').filter(String::isNotEmpty).forEach(b::addPathSegment) }
         query.forEach { (k, v) -> b.addQueryParameter(k, v) }
         return b.build()
