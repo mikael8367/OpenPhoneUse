@@ -11,7 +11,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.Base64
 
 data class GithubProfile(val login: String, val name: String?)
-data class GithubRepository(val fullName: String, val defaultBranch: String, val private: Boolean, val htmlUrl: String, val description: String?)
+data class GithubRepository(val fullName: String, val defaultBranch: String, val isPrivate: Boolean, val htmlUrl: String, val description: String?)
 data class GithubTreeEntry(val path: String, val type: String, val size: Long?)
 data class GithubFile(val path: String, val sha: String, val content: String, val htmlUrl: String?)
 data class GithubCommit(val sha: String, val htmlUrl: String?)
