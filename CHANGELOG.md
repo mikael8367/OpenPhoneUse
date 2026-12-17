@@ -12,6 +12,9 @@ All notable changes to OpenPhoneUse are listed here, newest first. The format fo
 - In an answer that used web search, a source reference the model put in the middle of a line, for example between two sentences, no longer leaves a double space.
 - Routes: a task that worked is saved as a route the next run can replay in one step, so a request done before (for example searching an app for articles about something) skips most model calls. Each step is found by its label on screen, and what you typed is kept as a blank to fill, never saved. A replay that gets stuck hands over to the agent, which finishes the task and learns the way again; a route that fails twice in a row is dropped. Routes are kept with the app tips, under the same memory switch, and never include steps that pay, send, delete or change settings.
 - A route is no longer saved, or replayed, when two buttons on the screen differ only in spacing or capitals (for example "Ann A" and "Anna"). Before, the replay could tap the wrong one and report it as done. (#63)
+- Saved routes no longer type into another field just because it shares the same hint as the field being edited. Ambiguous targets are skipped during recording or stopped during replay. (#72)
+- Updating an existing refund notification no longer deducts the same refund from a purchase a second time.
+- Renaming a routine preserves a cooldown that started while its editor was open.
 - Routines with a time window no longer disappear after the phone's language changes to one with its own digits, such as Arabic. The time is now saved in plain digits, and routines saved the old way are read again. (#62)
 
 - The agent no longer goes round in circles. When the same step on the same screen leads back to the same screen, the next result says so, and a third try is not run: the agent has to do something different, ask you, or stop. For example, tapping the home screen's page indicator back and forth while tidying folders.

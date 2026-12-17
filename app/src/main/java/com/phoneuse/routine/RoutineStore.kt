@@ -65,7 +65,15 @@ class RoutineStore(private val file: File, private val clock: () -> Long = Syste
             val stored = routine.copy(id = if (routine.id == 0L) d.nextId else routine.id)
             d.copy(nextId = maxOf(d.nextId, stored.id) + 1, routines = d.routines + stored) to stored
         } else {
-            d.copy(routines = d.routines.map { if (it.id == routine.id) routine else it }) to routine
+            // The editor may have been open while a trigger ran. Keep the latest runtime state, not the stale draft.
+            val current = d.routines.first { it.id == routine.id }
+            val stored = routine.copy(
+                lastRunAt = current.lastRunAt,
+                cooldownFrom = current.cooldownFrom,
+                lastResult = current.lastResult,
+                conversationId = current.conversationId,
+            )
+            d.copy(routines = d.routines.map { if (it.id == routine.id) stored else it }) to stored
         }
     }
 

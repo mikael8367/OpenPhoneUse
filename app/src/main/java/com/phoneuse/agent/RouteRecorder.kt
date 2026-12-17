@@ -67,11 +67,11 @@ class RouteRecorder {
         if ((args["user_authorized"] as? JsonPrimitive)?.content == "true") { broken = true; return }
         val kept = LinkedHashMap<String, JsonElement>()
         for ((k, v) in args) if (k !in DROPPED) kept[k] = v
-        var named: String? = (args["target"] as? JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() }
-        val index = (args["index"] as? JsonPrimitive)?.content?.toIntOrNull()
-        if (index != null && named == null) {
-            named = labelOf(index, before) ?: run { broken = true; return }
-        }
+        // As in ToolExecutor.batch, an index takes precedence over a supplied target.
+        val index = try { args.int("index") } catch (_: ArgException) { broken = true; return }
+        val named = if (index != null) {
+            labelOf(index, before) ?: run { broken = true; return }
+        } else (args["target"] as? JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() }
         if (named != null && !safeLabel(named)) { broken = true; return }
         kept.remove("index")
         if (named != null) kept["target"] = JsonPrimitive(named)
@@ -100,13 +100,11 @@ class RouteRecorder {
      */
     private fun labelOf(index: Int, before: CompressedScreen?): String? {
         val screen = before ?: return null
-        val node = screen.elements[index]
-        val label = if (node?.editable == true) node.hint?.trim() else screen.fullLabels[index]?.trim()
+        val node = screen.elements[index] ?: return null
+        val label = if (node.editable) node.hint?.trim() else screen.fullLabels[index]?.trim()
         if (label.isNullOrEmpty()) return null
-        // Unique as a replay compares labels (ToolExecutor.labelKey), not only as written (#63).
-        val key = ToolExecutor.labelKey(label)
-        if (screen.fullLabels.values.count { ToolExecutor.labelKey(it) == key } != 1) return null
-        return label
+        // A filled field's hint can be the unique visible label of a different field (#72).
+        return label.takeIf { ToolExecutor.findLabel(it, screen, exact = true) == index }
     }
 
     /**

@@ -32,7 +32,7 @@ data class NewMoneyEvent(
 /** One more notice of a stored payment; [merchant] and [instrument] only fill what the event lacks. */
 data class MoneyJoin(val id: Long, val at: Long, val merchant: String?, val instrument: String?)
 
-data class Cancellation(val eventId: Long, val amountMinor: Long)
+data class Cancellation(val eventId: Long, val amountMinor: Long, val sourceKey: String? = null)
 
 data class ParcelUpdate(val target: ParcelTarget, val info: ParcelInfo, val at: Long)
 
@@ -95,7 +95,7 @@ object EventMerger {
             }
             if (sameBatch != null) {
                 when (sameBatch) {
-                    is EventTarget.Existing -> cancels += Cancellation(sameBatch.id, first.amountMinor!!)
+                    is EventTarget.Existing -> cancels += Cancellation(sameBatch.id, first.amountMinor!!, batch[first.index].key)
                     is EventTarget.New -> {
                         val i = newEvents.indexOfFirst { it.slot == sameBatch.slot }
                         val e = newEvents[i]
@@ -116,7 +116,7 @@ object EventMerger {
                     joins += MoneyJoin(existing, at[j.index], j.merchant, j.instrument)
                 }
                 cancelled != null -> {
-                    cancels += Cancellation(cancelled, first.amountMinor!!)
+                    cancels += Cancellation(cancelled, first.amountMinor!!, batch[first.index].key)
                     group.forEach { moneyTarget[it.index] = EventTarget.Existing(cancelled) }
                 }
                 else -> {

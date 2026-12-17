@@ -1495,6 +1495,10 @@ class ToolExecutor(
             if (want.isEmpty()) return null
             val hits = screen.fullLabels.entries.filter { if (exact) labelKey(it.value) == want else labelKey(it.value).contains(want) }
             if (exact && hits.size != 1) return null
+            // A filled field is labelled by its text, so a second field with this hint may not be among the hits (#72).
+            if (exact && screen.elements[hits[0].key]?.editable == true &&
+                screen.elements.any { (i, n) -> i != hits[0].key && n.editable && labelKey(n.hint.orEmpty()) == want }
+            ) return null
             return hits.sortedWith(
                 compareBy<Map.Entry<Int, String>>(
                     { labelKey(it.value) != want },

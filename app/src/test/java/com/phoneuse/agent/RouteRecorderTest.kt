@@ -207,6 +207,16 @@ class RouteRecorderTest {
         assertEquals(listOf("메뉴", "검색"), steps(r).drop(1).map { (it["args"] as JsonObject)["target"]!!.jsonPrimitive.content })
     }
 
+    @Test fun aBatchWithBothIndexAndTargetRecordsTheElementTheIndexSelected() {
+        val r = RouteRecorder()
+        r.step(call("open_app", """{"name":"뉴스"}"""), null, "OK")
+        r.step(
+            call("batch", """{"actions":[{"tool":"tap","args":{"index":2.0,"target":"메뉴"}}]}"""),
+            home, "1. tap: OK",
+        )
+        assertEquals("검색", steps(r).last()["args"]!!.jsonObject["target"]!!.jsonPrimitive.content)
+    }
+
     @Test fun aBatchThatStoppedKeepsTheStepsThatRan() {
         val r = RouteRecorder()
         r.step(call("open_app", """{"name":"뉴스"}"""), null, "OK")

@@ -221,6 +221,32 @@ class UnderstandRunTest {
         assertEquals(listOf("other"), sql.query("SELECT kind FROM notification_facts") { it.string(0) })
     }
 
+    @Test fun updatingOnePartialRefundMustNotDeductItTwice() = runBlocking {
+        val data = UnderstoodData(sql)
+        suspend fun analyse(key: String, text: String, item: String, changed: Boolean = false) {
+            sql.exec(NotificationSql.UPSERT, listOf(key, "com.example.bank", "Bank", "Card", text, now, 0))
+            store.noteArrival(key, now, changed)
+            now += 180_000L
+            val model = FakeModel { """{"items":[{"i":0,"sender":"business","currency":"USD",$item}]}""" }
+            assertEquals(RunResult.Done(1, more = false), UnderstandRun(Deps(model)).once())
+        }
+        fun total() = com.phoneuse.today.TodaySummary.build(
+            java.time.Instant.ofEpochMilli(now).atZone(zone),
+            com.phoneuse.today.TodaySources(payments = data.payments(0), refunds = data.refunds(0)),
+        ).filterIsInstance<com.phoneuse.today.TodayTile.Spending>().single().total
+        analyse("purchase", "Store purchase USD 100.00", """"kind":"spend","amount":"100.00"""")
+        assertEquals(10000L, total())
+        val id = data.payments(0).single().id
+        val refund = """"kind":"refund","amount":"20.00","cancels":{"event":$id}"""
+        val text = "Refund R1 posted for USD 20.00"
+        analyse("refund", text, refund)
+        assertEquals(8000L, total())
+        analyse("refund", "$text (complete)", refund, changed = true)
+        assertEquals(8000L, total())
+        analyse("refund-2", "Refund R2 posted for USD 20.00", refund)
+        assertEquals(6000L, total())
+    }
+
     @Test fun moreIsTrueWhenOverTwentyWait() = runBlocking {
         for (i in 0 until 21) post("k%02d".format(i), "t", "x")
         now += 30_000

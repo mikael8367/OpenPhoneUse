@@ -79,6 +79,28 @@ class RoutineStoreTest {
     }
 
     @Test
+    fun renamingPreservesACooldownThatStartedDuringEditing() {
+        val file = tmp.root.resolve("routines.json")
+        val store = RoutineStore(file)
+        val saved = store.save(routine("Charging", Trigger.Device(DeviceKind.CHARGER_CONNECTED)))
+        val draft = RoutineDraft.from(saved)
+        val noon = java.time.ZonedDateTime.parse("2026-12-16T12:00Z")
+        val event = RoutineEvent.DeviceChanged(DeviceKind.CHARGER_CONNECTED, null)
+        assertEquals(60, saved.conditions.cooldownMin)
+        assertEquals(Decision.RUN, RoutineEngine.shouldRun(saved, event, noon, EngineState()))
+        val ms = noon.toInstant().toEpochMilli()
+        store.update(saved.id) { it.copy(lastRunAt = ms, cooldownFrom = ms) }
+        fun atNextMinute(r: Routine) = RoutineEngine.shouldRun(r, event, noon.plusMinutes(1), EngineState())
+        assertEquals(Decision.SKIP_COOLDOWN, atNextMinute(store.get(saved.id)!!))
+        val renamed = (draft.copy(title = "On charge").toRoutine() as RoutineParse.Ok).routine
+        assertEquals(true, store.userEdit { save(renamed) })
+        val reopened = RoutineStore(file).get(saved.id)!!
+        assertEquals("On charge", reopened.title)
+        assertEquals(60, reopened.conditions.cooldownMin)
+        assertEquals(Decision.SKIP_COOLDOWN, atNextMinute(reopened))
+    }
+
+    @Test
     fun deleteDropsItsState() {
         val store = RoutineStore(tmp.root.resolve("r.json"))
         val a = store.save(routine("회사", Trigger.Place("회사", 37.5, 127.0)))

@@ -20,9 +20,11 @@ class UnderstandingStore(private val sql: SqlPort, private val clock: () -> Long
                 listOf(key, postedAt, now + FIRST_WAIT_MS),
             )
             changed -> sql.exec(
-                "UPDATE notification_facts SET posted_at = ?, status = '$PENDING', ready_at = ?, attempts = 0, kind = NULL, " +
-                    "amount = NULL, currency = NULL, merchant = NULL, instrument = NULL, sender = NULL, needs_reply = NULL, " +
-                    "summary = NULL, money_event = NULL, parcel_id = NULL, model = NULL, analyzed_at = NULL WHERE key = ?",
+                // Keep the previous money link until the replacement judgment commits. Refund re-analysis can then
+                // recognize that this notification already reduced the same purchase.
+                "UPDATE notification_facts SET posted_at = ?, status = '$PENDING', ready_at = ?, attempts = 0, " +
+                    "merchant = NULL, instrument = NULL, sender = NULL, needs_reply = NULL, summary = NULL, " +
+                    "parcel_id = NULL, model = NULL, analyzed_at = NULL WHERE key = ?",
                 listOf(postedAt, now + UPDATE_QUIET_MS, key),
             )
         }
@@ -131,7 +133,28 @@ class UnderstandingStore(private val sql: SqlPort, private val clock: () -> Long
             )
         }
         for (c in plan.cancels) {
-            sql.exec("UPDATE money_events SET cancelled_amount = MIN(amount, cancelled_amount + ?) WHERE id = ?", listOf(c.amountMinor, c.eventId))
+            // An edited notification may be analysed again. Apply only the change in its refund amount when
+            // it still points to the same purchase; reposting the same refund must not deduct it twice.
+            val previous = c.sourceKey?.let { key ->
+                sql.query(
+                    "SELECT kind, amount, money_event FROM notification_facts WHERE key = ?",
+                    listOf(key),
+                ) { Triple(it.string(0), it.long(1), it.long(2)) }.firstOrNull()
+            }
+            val alreadyApplied = previous
+                ?.takeIf { it.first == NoticeKind.REFUND.wire && it.third == c.eventId }
+                ?.second ?: 0L
+            val delta = c.amountMinor - alreadyApplied
+            when {
+                delta > 0 -> sql.exec(
+                    "UPDATE money_events SET cancelled_amount = MIN(amount, cancelled_amount + ?) WHERE id = ?",
+                    listOf(delta, c.eventId),
+                )
+                delta < 0 -> sql.exec(
+                    "UPDATE money_events SET cancelled_amount = MAX(0, cancelled_amount + ?) WHERE id = ?",
+                    listOf(delta, c.eventId),
+                )
+            }
         }
         val parcelIds = HashMap<Int, Long>()
         for (u in plan.parcels) {
