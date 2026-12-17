@@ -91,7 +91,16 @@ class LoopbackServer(
             while (true) { val l = input.readLine(); if (l.isNullOrEmpty()) break }
         } catch (e: IOException) { /* ignore */ }
 
-        val target = requestLine.split(' ').getOrNull(1) ?: return null
+        val requestParts = requestLine.split(' ')
+        if (requestParts.size != 3 || requestParts[2] !in setOf("HTTP/1.0", "HTTP/1.1")) {
+            respond(client, 400, "Bad request")
+            return null
+        }
+        if (requestParts[0] != "GET") {
+            respond(client, 405, "Only GET is allowed")
+            return null
+        }
+        val target = requestParts[1]
         val url = "http://127.0.0.1$target".toHttpUrlOrNull()
         if (url == null || url.encodedPath != path) {
             respond(client, 404, "Not found")
@@ -102,6 +111,11 @@ class LoopbackServer(
         if (url.queryParameter("state") != expectedState) {
             respond(client, 404, "Not found")
             return null
+        }
+        // Reject OAuth parameter pollution instead of silently choosing the first duplicate value.
+        if (listOf("state", "code", "error", "client_id", "scope").any { url.queryParameterValues(it).size > 1 }) {
+            respond(client, 400, page(tr("The sign-in callback contains duplicate parameters. Start again in the app.", "로그인 콜백에 중복된 매개변수가 있어요. 앱에서 다시 시작해 주세요.")))
+            throw AuthException(tr("The sign-in callback contains duplicate parameters", "로그인 콜백에 중복된 매개변수가 있어요"))
         }
         val error = url.queryParameter("error")
         if (error != null) {
@@ -131,7 +145,7 @@ class LoopbackServer(
 
     private fun respond(client: Socket, status: Int, html: String) {
         val body = html.toByteArray(Charsets.UTF_8)
-        val reason = when (status) { 200 -> "OK"; 404 -> "Not Found"; else -> "Bad Request" }
+        val reason = when (status) { 200 -> "OK"; 404 -> "Not Found"; 405 -> "Method Not Allowed"; else -> "Bad Request" }
         val head = "HTTP/1.1 $status $reason\r\n" +
             "Content-Type: text/html; charset=utf-8\r\n" +
             "Content-Length: ${body.size}\r\n" +

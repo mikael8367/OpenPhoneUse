@@ -4,6 +4,7 @@ All notable changes to OpenPhoneUse are listed here, newest first. The format fo
 
 ## [Unreleased]
 
+- Hardened ChatGPT sign-in validation: require valid ID-token timing and authorized-party claims, reject duplicate or non-GET loopback callbacks, and fail closed when a successful refresh omits its rotating refresh token or removes plan scope.
 - ChatGPT sign-in now discards a rejected one-time authorization code and starts one fresh browser authorization with the already-issued client ID after `invalid_grant`. A second rejection is surfaced without looping.
 - OpenCode Go and Zen work as an **Other (OpenAI-compatible)** server. A chat request now carries the per-conversation `x-opencode-session` header those gateways require, so it answers instead of failing with `400 MissingSessionID`.
 - Tap the search summary under an answer to see the queries and cited pages. Searches with the same queries share a heading. Pages already listed on a results card stay on the card. When there are no other citations, the summary shows just the search count and opens the queries if available. When the sheet lists pages, the source count includes all distinct citations in the answer. Pages without a matching search appear under "Sources cited". (#36)

@@ -13,6 +13,7 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -68,6 +69,26 @@ class LoopbackServerTest {
         get(port, "/auth/callback?error=access_denied").use { assertEquals(404, it.code) }
         get(port, "/auth/callback?code=c3&state=s").close()
         assertEquals("c3", code.await())
+    }
+
+    @Test fun rejectsNonGetCallbacksButContinuesWaitingForTheValidGet() = runBlocking {
+        val port = freePort()
+        val result = async(Dispatchers.IO) { LoopbackServer(port, 5_000).awaitCode("s") }
+        val post = Request.Builder()
+            .url("http://127.0.0.1:$port/auth/callback?code=bad&state=s")
+            .post("".toRequestBody())
+            .build()
+        http.newCall(post).execute().use { assertEquals(405, it.code) }
+        get(port, "/auth/callback?code=good&state=s").close()
+        assertEquals("good", result.await())
+    }
+
+    @Test fun duplicateOauthParametersAreRejectedInsteadOfTakingTheFirstValue() = runBlocking {
+        val port = freePort()
+        val result = async(Dispatchers.IO) { runCatching { LoopbackServer(port, 5_000).awaitCode("s") } }
+        get(port, "/auth/callback?code=first&code=second&state=s").use { assertEquals(400, it.code) }
+        val failure = result.await().exceptionOrNull() as AuthException
+        assertTrue(failure.message!!.contains("duplicate") || failure.message!!.contains("중복"))
     }
 
     @Test fun errorParamFails() = runBlocking {

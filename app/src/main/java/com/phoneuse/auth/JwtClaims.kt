@@ -34,7 +34,9 @@ object JwtSignature {
     fun verifies(jwt: String, jwks: JsonObject): Boolean = try {
         val parts = jwt.split('.')
         val header = Json.parseToJsonElement(base64Url(parts[0]).toString(Charsets.UTF_8)).jsonObject
-        val keys = (jwks["keys"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { it.text("kty") == "RSA" }
+        val keys = (jwks["keys"] as? JsonArray).orEmpty()
+            .filterIsInstance<JsonObject>()
+            .filter { it.text("kty") == "RSA" && it.isSigningKey() }
         val kid = header.text("kid")
         val key = if (kid != null) keys.firstOrNull { it.text("kid") == kid } else keys.singleOrNull()
         if (parts.size != 3 || header.text("alg") != "RS256" || key == null) {
@@ -53,6 +55,20 @@ object JwtSignature {
     }
 
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
+
+    /** Honor optional JWK restrictions when the issuer publishes them. */
+    private fun JsonObject.isSigningKey(): Boolean {
+        val use = text("use")
+        if (use != null && use != "sig") return false
+        val alg = text("alg")
+        if (alg != null && alg != "RS256") return false
+        val operations = get("key_ops")
+        if (operations != null) {
+            val allowed = (operations as? JsonArray)?.any { (it as? JsonPrimitive)?.contentOrNull == "verify" } == true
+            if (!allowed) return false
+        }
+        return true
+    }
 }
 
 /** java.util.Base64's URL decoder rejects padding-free input of some lengths, so re-pad first. */

@@ -87,11 +87,32 @@ class PlanAuthTest {
         exchangeRetryMs = listOf(0, 0),
     ) { now }
 
-    private fun claims(nonce: String, aud: String = "oaiapp_1", iss: String = "https://auth.openai.com", sub: String = "user-1") =
-        """{"iss":"$iss","aud":"$aud","exp":${now + 3600},"nonce":"$nonce","sub":"$sub","email":"a@b.c"}"""
+    private fun claims(
+        nonce: String,
+        aud: String = "oaiapp_1",
+        iss: String = "https://auth.openai.com",
+        sub: String = "user-1",
+        iat: Long = now - 30,
+        nbf: Long? = null,
+        azp: String? = null,
+        audJson: String? = null,
+    ): String {
+        val audience = audJson ?: "\"$aud\""
+        val notBefore = nbf?.let { ",\"nbf\":$it" }.orEmpty()
+        val authorizedParty = azp?.let { ",\"azp\":\"$it\"" }.orEmpty()
+        return """{"iss":"$iss","aud":$audience,"exp":${now + 3600},"iat":$iat$notBefore$authorizedParty,"nonce":"$nonce","sub":"$sub","email":"a@b.c"}"""
+    }
 
-    private fun id(nonce: String, aud: String = "oaiapp_1", iss: String = "https://auth.openai.com", sub: String = "user-1") =
-        signedJwt(claims(nonce, aud, iss, sub), KEYS.private)
+    private fun id(
+        nonce: String,
+        aud: String = "oaiapp_1",
+        iss: String = "https://auth.openai.com",
+        sub: String = "user-1",
+        iat: Long = now - 30,
+        nbf: Long? = null,
+        azp: String? = null,
+        audJson: String? = null,
+    ) = signedJwt(claims(nonce, aud, iss, sub, iat, nbf, azp, audJson), KEYS.private)
 
     private fun answerWith(idToken: String, scope: String = PlanConfig.SCOPE) = MockResponse().setBody(
         """{"access_token":"AT","refresh_token":"RT","id_token":"$idToken","token_type":"Bearer","expires_in":3600,"scope":"$scope"}""",
@@ -167,7 +188,7 @@ class PlanAuthTest {
 
     @Test fun refreshRotatesTheRefreshTokenNearExpiry() = runBlocking {
         val store = MemoryPlanStore(signedIn(now + 60))
-        server.enqueue(MockResponse().setBody("""{"access_token":"NEW","refresh_token":"RT2","expires_in":3600}"""))
+        server.enqueue(MockResponse().setBody("""{"access_token":"NEW","refresh_token":"RT2","token_type":"Bearer","expires_in":3600}"""))
         val headers = PlanAuth(store, tokenClient()) { now }.headers()
         assertEquals("Bearer NEW", headers["Authorization"])
         assertEquals(1, headers.size)
@@ -179,6 +200,33 @@ class PlanAuthTest {
         // Far from expiry: no request.
         assertEquals("Bearer NEW", PlanAuth(store, tokenClient()) { now }.headers()["Authorization"])
         assertEquals(1, server.requestCount)
+    }
+
+    @Test fun aSuccessfulRefreshWithoutReplacementRefreshTokenRequiresFreshSignIn() = runBlocking {
+        val registration = PlanRegistration("oaiapp_1", "user-1", "a@b.c")
+        val store = MemoryPlanStore(signedInAs(), registration)
+        server.enqueue(MockResponse().setBody("""{"access_token":"NEW","token_type":"Bearer","expires_in":3600}"""))
+        try {
+            PlanAuth(store, tokenClient()) { now }.headers()
+            fail("expected ModelException")
+        } catch (e: ModelException) {
+            assertEquals(401, e.status)
+        }
+        assertNull(store.tokens)
+        assertEquals(listOf(registration), store.registered)
+    }
+
+    @Test fun aRefreshThatExplicitlyRemovesPlanScopeDoesNotSendAnotherPlanRequest() = runBlocking {
+        val store = MemoryPlanStore(signedIn(now + 10))
+        server.enqueue(MockResponse().setBody("""{"access_token":"NEW","refresh_token":"RT2","token_type":"Bearer","expires_in":3600,"scope":""}"""))
+        try {
+            PlanAuth(store, tokenClient()) { now }.headers()
+            fail("expected ModelException")
+        } catch (e: ModelException) {
+            assertEquals(403, e.status)
+        }
+        assertFalse(store.tokens!!.canUsePlan)
+        assertEquals("RT2", store.tokens!!.refreshToken)
     }
 
     @Test fun aRejectedRefreshSignsOutButAServerErrorKeepsTheSignIn() = runBlocking {
@@ -203,7 +251,7 @@ class PlanAuthTest {
     }
 
     private fun refreshAnswer(access: String, delayMs: Long = 0) = MockResponse()
-        .setBody("""{"access_token":"$access","refresh_token":"RT2","expires_in":3600}""")
+        .setBody("""{"access_token":"$access","refresh_token":"RT2","token_type":"Bearer","expires_in":3600}""")
         .also { if (delayMs > 0) it.setHeadersDelay(delayMs, TimeUnit.MILLISECONDS) }
 
     @Test fun noSignInAsksToSignIn() = runBlocking {
@@ -724,6 +772,20 @@ class PlanAuthTest {
         jwksAnswer = MockResponse().setBody(jwksOf("old" to OTHER_KEYS, "k1" to KEYS))
         server.enqueue(tokenAnswer("N"))
         assertEquals("user-1", tokenClient().exchange("oaiapp_1", "C", "V", "r", "N").subject)
+    }
+
+    @Test fun idTokenRequiresIssuedAtAndRejectsFutureNotBeforeOrWrongAuthorizedParty() = runBlocking {
+        val client = tokenClient()
+        val noIat = """{"iss":"https://auth.openai.com","aud":"oaiapp_1","exp":${now + 3600},"nonce":"N","sub":"user-1"}"""
+        assertRefused(client, answerWith(signedJwt(noIat, KEYS.private)))
+        assertRefused(client, answerWith(id("N", iat = now + 301)))
+        assertRefused(client, answerWith(id("N", nbf = now + 301)))
+        assertRefused(
+            client,
+            answerWith(id("N", azp = "another-client", audJson = """["oaiapp_1","another-client"]""")),
+        )
+        server.enqueue(answerWith(id("N", azp = "oaiapp_1", audJson = """["oaiapp_1","another-client"]""")))
+        assertEquals("user-1", client.exchange("oaiapp_1", "C", "V", "r", "N").subject)
     }
 
     @Test fun noPublishedKeysMeansNoSignIn() = runBlocking {

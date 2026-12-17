@@ -211,20 +211,21 @@ class PlanTokenClient(
                 "code_verifier" to verifier, "redirect_uri" to redirectUri, "resource" to PlanConfig.RESOURCE,
             )
         }
-        val idToken = res.str("id_token") ?: throw AuthException(tr("The sign-in response has no id_token", "로그인 응답에 id_token이 없어요"))
+        requireBearer(res)
+        val idToken = res.str("id_token") ?: throw invalidTokenResponse("The sign-in response has no id_token", "로그인 응답에 id_token이 없어요")
         val claims = checkIdToken(idToken, clientId, nonce)
-        val scopes = res.str("scope")?.split(' ')?.filter { it.isNotBlank() }.orEmpty()
+        val scopes = scopeList(res) ?: emptyList()
         // Only a grant with offline_access brings one; a sign-in without the plan is still retained, as disabled.
         val refreshToken = res.str("refresh_token")
         if (refreshToken == null && ("offline_access" in scopes || PlanConfig.PLAN_SCOPE in scopes)) {
-            throw AuthException(tr("The sign-in response has no refresh_token", "로그인 응답에 refresh_token이 없어요"))
+            throw invalidTokenResponse("The sign-in response has no refresh_token", "로그인 응답에 refresh_token이 없어요")
         }
         return PlanTokens(
             clientId = clientId,
             idToken = idToken,
-            accessToken = res.str("access_token") ?: throw AuthException(tr("The sign-in response has no access_token", "로그인 응답에 access_token이 없어요")),
+            accessToken = res.str("access_token") ?: throw invalidTokenResponse("The sign-in response has no access_token", "로그인 응답에 access_token이 없어요"),
             refreshToken = refreshToken.orEmpty(),
-            expiresAt = now() + (res.long("expires_in") ?: DEFAULT_LIFETIME_S),
+            expiresAt = tokenExpiry(res),
             scopes = scopes,
             subject = claims.str("sub"),
             email = claims.str("email"),
@@ -237,12 +238,16 @@ class PlanTokenClient(
             "grant_type" to "refresh_token", "client_id" to current.clientId,
             "refresh_token" to current.refreshToken, "resource" to PlanConfig.RESOURCE,
         )
+        requireBearer(res)
+        // A successful refresh rotates the refresh token. Never reuse the old value after a malformed 200.
+        val accessToken = res.str("access_token") ?: throw invalidTokenResponse("The refresh response has no access_token", "갱신 응답에 access_token이 없어요")
+        val refreshToken = res.str("refresh_token") ?: throw invalidTokenResponse("The refresh response has no refresh_token", "갱신 응답에 refresh_token이 없어요")
         return current.copy(
-            accessToken = res.str("access_token") ?: throw AuthException(tr("The refresh response has no access_token", "갱신 응답에 access_token이 없어요")),
-            refreshToken = res.str("refresh_token") ?: current.refreshToken,
+            accessToken = accessToken,
+            refreshToken = refreshToken,
             idToken = res.str("id_token") ?: current.idToken,
-            expiresAt = now() + (res.long("expires_in") ?: DEFAULT_LIFETIME_S),
-            scopes = res.str("scope")?.split(' ')?.filter { it.isNotBlank() } ?: current.scopes,
+            expiresAt = tokenExpiry(res),
+            scopes = scopeList(res) ?: current.scopes,
         )
     }
 
@@ -285,9 +290,31 @@ class PlanTokenClient(
         if (!JwtSignature.verifies(idToken, throughNetworkTrouble { fetch(http, get(jwksUrl)) })) throw AuthException(ID_TOKEN_REFUSED)
         val c = JwtClaims.claims(idToken) ?: throw AuthException(tr("Couldn't read the sign-in token", "로그인 토큰을 읽을 수 없어요"))
         val aud = c["aud"]
-        val audOk = (aud as? JsonPrimitive)?.contentOrNull == clientId || (aud as? JsonArray)?.any { (it as? JsonPrimitive)?.contentOrNull == clientId } == true
+        val audiences = when (aud) {
+            is JsonPrimitive -> listOfNotNull(aud.contentOrNull)
+            is JsonArray -> aud.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            else -> emptyList()
+        }
+        val azp = c.str("azp")
         val exp = (c["exp"] as? JsonPrimitive)?.longOrNull
-        if (c.str("iss") != PlanConfig.ISSUER || !audOk || exp == null || exp < now() - CLOCK_SKEW_S || c.str("nonce") != nonce || c.str("sub") == null) {
+        val iat = (c["iat"] as? JsonPrimitive)?.longOrNull
+        val nbfValue = c["nbf"]
+        val nbf = (nbfValue as? JsonPrimitive)?.longOrNull
+        val audienceOk = clientId in audiences &&
+            (audiences.size <= 1 || azp == clientId) &&
+            (azp == null || azp == clientId) &&
+            (c["azp"] == null || azp == clientId)
+        val currentTime = now()
+        if (
+            c.str("iss") != PlanConfig.ISSUER ||
+            !audienceOk ||
+            exp == null || iat == null || exp <= iat ||
+            exp < currentTime - CLOCK_SKEW_S ||
+            iat > currentTime + CLOCK_SKEW_S ||
+            (nbfValue != null && (nbf == null || nbf > currentTime + CLOCK_SKEW_S)) ||
+            c.str("nonce") != nonce ||
+            c.str("sub") == null
+        ) {
             throw AuthException(ID_TOKEN_REFUSED)
         }
         return c
@@ -311,6 +338,32 @@ class PlanTokenClient(
         val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
         return fetch(http, Request.Builder().url(tokenUrl).post(form).header("Accept", "application/json").build())
     }
+
+    private fun requireBearer(res: JsonObject) {
+        if (!res.str("token_type").equals("Bearer", ignoreCase = true)) {
+            throw invalidTokenResponse("The sign-in server returned an unsupported token type", "로그인 서버가 지원하지 않는 토큰 형식을 반환했어요")
+        }
+    }
+
+    private fun tokenExpiry(res: JsonObject): Long {
+        val seconds = res.long("expires_in")
+        val currentTime = now()
+        if (seconds == null || seconds <= 0L || seconds > Long.MAX_VALUE - currentTime) {
+            throw invalidTokenResponse("The token response has an invalid expires_in value", "토큰 응답의 expires_in 값이 올바르지 않아요")
+        }
+        return currentTime + seconds
+    }
+
+    /** null means scope was omitted; an explicitly empty scope is an empty grant, not the old grant. */
+    private fun scopeList(res: JsonObject): List<String>? {
+        val raw = res["scope"] ?: return null
+        val value = (raw as? JsonPrimitive)?.contentOrNull
+            ?: throw invalidTokenResponse("The token response has an invalid scope value", "토큰 응답의 scope 값이 올바르지 않아요")
+        return value.split(Regex("\\s+")).filter { it.isNotBlank() }
+    }
+
+    private fun invalidTokenResponse(english: String, korean: String) =
+        AuthException(tr(english, korean), code = INVALID_TOKEN_RESPONSE)
 
     private fun get(url: String) = Request.Builder().url(url).header("Accept", "application/json").build()
 
@@ -347,7 +400,6 @@ class PlanTokenClient(
     }
 
     private companion object {
-        const val DEFAULT_LIFETIME_S = 3600L
         const val CLOCK_SKEW_S = 300L
         const val REVOKE_TIMEOUT_S = 8L
         val ID_TOKEN_REFUSED get() = tr("The sign-in token didn't check out. Please try again", "로그인 토큰을 확인하지 못했어요. 다시 시도해 주세요")
@@ -356,6 +408,7 @@ class PlanTokenClient(
 
 private const val INVALID_CLIENT = "invalid_client"
 private const val INVALID_GRANT = "invalid_grant"
+private const val INVALID_TOKEN_RESPONSE = "invalid_token_response"
 
 /** Every change of the stored tokens goes under this process-wide lock: refresh, sign-out and a finished sign-in. */
 private val TOKENS_LOCK = Mutex()
@@ -363,7 +416,7 @@ private val TOKENS_LOCK = Mutex()
 /** Where a replaced sign-in's revocation runs: past the end of the sign-in that replaced it, and of its screen. */
 private val REPLACED_SESSIONS = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-private fun JsonObject.str(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
+private fun JsonObject.str(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 private fun JsonObject.long(key: String): Long? = (get(key) as? JsonPrimitive)?.let { it.longOrNull ?: it.contentOrNull?.toLongOrNull() }
 
 /** ModelAuth for the public Responses API on the user's ChatGPT plan. [now] returns epoch seconds. */
@@ -387,6 +440,8 @@ class PlanAuth(
         var tokens = store.load() ?: throw ModelException(401, unauthorizedMessage)
         if (!tokens.canUsePlan) throw ModelException(403, NOT_ENABLED, retryable = false)
         if (tokens.expiresAt - now() <= REFRESH_MARGIN_S) tokens = refreshed(tokens.accessToken, force = false)
+        // A refresh may return reduced scopes. Never send a request when the new grant no longer permits it.
+        if (!tokens.canUsePlan) throw ModelException(403, NOT_ENABLED, retryable = false)
         return mapOf("Authorization" to "Bearer ${tokens.accessToken}")
     }
 
@@ -399,7 +454,8 @@ class PlanAuth(
 
     /** A token other than [stale] is already in the store: the request can go again without spending a refresh. */
     private suspend fun retryAfter(stale: String): Boolean = try {
-        refreshed(stale, force = true)
+        val latest = refreshed(stale, force = true)
+        if (!latest.canUsePlan) throw ModelException(403, NOT_ENABLED, retryable = false)
         true
     } catch (e: ModelException) {
         if (e.status == 401) false else throw e
@@ -469,7 +525,7 @@ class PlanAuth(
         /** Refresh answers that mean the sign-in is gone (from the SIWC errors page, which goes by these codes alone). */
         private val TERMINAL = setOf(
             "invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired",
-            "refresh_token_invalidated", "refresh_token_reused", INVALID_CLIENT,
+            "refresh_token_invalidated", "refresh_token_reused", INVALID_CLIENT, INVALID_TOKEN_RESPONSE,
         )
 
         val NOT_ENABLED = tr(
