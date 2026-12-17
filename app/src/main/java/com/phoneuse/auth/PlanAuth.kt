@@ -581,6 +581,7 @@ enum class PlanLoginStage {
     APP_RESUMED_WITHOUT_CALLBACK,
     CALLBACK_CONNECTION_RECEIVED,
     CALLBACK_REQUEST_RECEIVED,
+    CALLBACK_ACCEPTED,
     CALLBACK_PATH_REJECTED,
     CALLBACK_STATE_REJECTED,
     CALLBACK_REQUEST_REJECTED,
@@ -671,9 +672,9 @@ class PlanLogin(
                 LoopbackServerEvent.DUPLICATE_PARAMETERS,
                 LoopbackServerEvent.PROVIDER_ERROR,
                 LoopbackServerEvent.MISSING_CODE -> onStage(PlanLoginStage.CALLBACK_REQUEST_REJECTED)
+                LoopbackServerEvent.CALLBACK_ACCEPTED -> onStage(PlanLoginStage.CALLBACK_ACCEPTED)
                 LoopbackServerEvent.TIMED_OUT -> onStage(PlanLoginStage.CALLBACK_TIMED_OUT)
-                LoopbackServerEvent.BIND_FAILED,
-                LoopbackServerEvent.CALLBACK_ACCEPTED -> Unit
+                LoopbackServerEvent.BIND_FAILED -> Unit
             }
         }
         val redirect = "http://127.0.0.1:${server.localPort}/auth/callback"
