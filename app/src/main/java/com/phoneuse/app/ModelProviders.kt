@@ -217,6 +217,7 @@ object ModelProviders {
         AuthMode.GEMINI -> "AIza…"
         AuthMode.OPENROUTER -> "sk-or-v1-…"
         AuthMode.GROQ -> "gsk_…"
+        AuthMode.HUGGINGFACE -> "hf_…"
         else -> "sk-…"
     }
 

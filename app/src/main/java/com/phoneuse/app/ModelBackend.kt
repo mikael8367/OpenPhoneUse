@@ -57,7 +57,9 @@ internal suspend fun SettingsStore.chosenBackend(planAuth: ModelAuth): ModelBack
     AuthMode.GROK, AuthMode.GEMINI, AuthMode.OPENROUTER, AuthMode.DEEPSEEK,
     AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER, AuthMode.CEREBRAS, AuthMode.FIREWORKS,
     AuthMode.KIMI, AuthMode.ZAI, AuthMode.QWEN, AuthMode.HUGGINGFACE, AuthMode.SAMBANOVA,
-    AuthMode.NEBIUS, AuthMode.SILICONFLOW -> providerKey(mode).first().takeIf { it.isNotBlank() }?.let { key ->
+    AuthMode.NEBIUS, AuthMode.SILICONFLOW -> providerKey(mode).first().takeIf {
+        it.isNotBlank() && model.first().isNotBlank()
+    }?.let { key ->
         ModelBackend.Chat(mode, ModelProviders.endpoint(mode)!!, key)
     }
     // A local server may take no key; a server and a model are what it needs.
