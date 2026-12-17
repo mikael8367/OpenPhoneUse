@@ -46,7 +46,7 @@ object ModelProviders {
     const val QWEN_BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/"
     const val HUGGINGFACE_BASE_URL = "https://router.huggingface.co/v1/"
     const val SAMBANOVA_BASE_URL = "https://api.sambanova.ai/v1/"
-    const val NEBIUS_BASE_URL = "https://api.studio.nebius.com/v1/"
+    const val NEBIUS_BASE_URL = "https://api.tokenfactory.nebius.com/v1/"
     const val SILICONFLOW_BASE_URL = "https://api.siliconflow.com/v1/"
 
     private val ADDITIONAL_MODES = listOf(
