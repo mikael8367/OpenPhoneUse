@@ -882,6 +882,7 @@ class PlanAuthTest {
         assertTrue(stages.contains(PlanLoginStage.WAITING_FOR_CALLBACK))
         assertTrue(stages.contains(PlanLoginStage.CALLBACK_CONNECTION_RECEIVED))
         assertTrue(stages.contains(PlanLoginStage.CALLBACK_REQUEST_RECEIVED))
+        assertTrue(stages.contains(PlanLoginStage.CALLBACK_ACCEPTED))
         assertTrue(stages.contains(PlanLoginStage.CALLBACK_RECEIVED))
         assertTrue(stages.contains(PlanLoginStage.EXCHANGING_CODE))
         assertTrue(stages.contains(PlanLoginStage.SAVING_SESSION))
