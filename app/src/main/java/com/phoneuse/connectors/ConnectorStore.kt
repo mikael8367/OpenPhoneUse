@@ -27,6 +27,17 @@ data class GoogleConfig(
     override fun toString() = "GoogleConfig(clientId=$clientId, email=$email, connected=$connected, secrets=<redacted>)"
 }
 
+/** Personal access token is persisted only through SettingsStore's encrypted secret storage. */
+@Serializable
+data class GithubConfig(
+    val token: String,
+    val login: String,
+    val name: String? = null,
+) {
+    val connected: Boolean get() = token.isNotBlank()
+    override fun toString() = "GithubConfig(login=$login, connected=$connected, token=<redacted>)"
+}
+
 /**
  * Connector settings, each kept as one encrypted secret ([read]/[write] are SettingsStore.readSecret/writeSecret,
  * which seal values with the Keystore). Tokens therefore never touch plain storage or logs.
@@ -45,6 +56,9 @@ class ConnectorStore(
     private val _google = MutableStateFlow<GoogleConfig?>(null)
     val google: StateFlow<GoogleConfig?> = _google.asStateFlow()
 
+    private val _github = MutableStateFlow<GithubConfig?>(null)
+    val github: StateFlow<GithubConfig?> = _github.asStateFlow()
+
     suspend fun load() = mutex.withLock { loadLocked() }
 
     private suspend fun loadLocked() {
@@ -53,6 +67,7 @@ class ConnectorStore(
             runCatching { json.decodeFromString(ListSerializer(McpServer.serializer()), it) }.getOrNull()
         }.orEmpty()
         _google.value = read(KEY_GOOGLE)?.let { runCatching { json.decodeFromString(GoogleConfig.serializer(), it) }.getOrNull() }
+        _github.value = read(KEY_GITHUB)?.let { runCatching { json.decodeFromString(GithubConfig.serializer(), it) }.getOrNull() }
         loaded = true
     }
 
@@ -80,8 +95,17 @@ class ConnectorStore(
         _google.value = next
     }
 
+    /** null removes GitHub credentials; the serialized value is encrypted by SettingsStore. */
+    suspend fun updateGithub(change: (GithubConfig?) -> GithubConfig?) = mutex.withLock {
+        loadLocked()
+        val next = change(_github.value)
+        write(KEY_GITHUB, next?.let { json.encodeToString(GithubConfig.serializer(), it) })
+        _github.value = next
+    }
+
     private companion object {
         const val KEY_SERVERS = "mcp_servers"
         const val KEY_GOOGLE = "google_connector"
+        const val KEY_GITHUB = "github_connector"
     }
 }
