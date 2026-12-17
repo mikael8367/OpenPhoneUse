@@ -50,6 +50,20 @@ class ModelProvidersTest {
         assertEquals("gpt-6.1-terra", ModelProviders.chosenModel(prefs, AuthMode.CHATGPT))
     }
 
+    @Test fun additionalApiProvidersHaveSeparateKeysModelsAndEndpoints() {
+        val modes = ModelProviders.additionalModes
+        assertEquals(listOf(AuthMode.OPENROUTER, AuthMode.DEEPSEEK, AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER), modes)
+        assertEquals(modes.size, modes.map { ModelProviders.secretName(it) }.toSet().size)
+        assertEquals(modes.size, modes.map { ModelProviders.modelPref(it).name }.toSet().size)
+        for (mode in modes) {
+            assertTrue(mode.name, ModelProviders.endpoint(mode)!!.baseUrl.startsWith("https://"))
+            assertFalse(mode.name, ModelProviders.supportsFast(mode))
+            assertFalse(mode.name, ModelProviders.supportsAuto(mode))
+            assertEquals(mode.name, "", ModelProviders.defaultModel(mode))
+            assertEquals(mode.name, null, ModelProviders.lightModel(mutablePreferencesOf(), mode))
+        }
+    }
+
     @Test fun grokAndGeminiHaveNoLightModel() {
         assertEquals(null, ModelProviders.lightModel(mutablePreferencesOf(), AuthMode.GROK))
         assertEquals(null, ModelProviders.lightModel(mutablePreferencesOf(), AuthMode.GEMINI))

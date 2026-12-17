@@ -19,8 +19,8 @@ object CompatibleEndpoints {
         Preset("OpenRouter", "https://openrouter.ai/api/v1/"),
         Preset("Groq", "https://api.groq.com/openai/v1/"),
         Preset("Mistral", "https://api.mistral.ai/v1/"),
-        Preset("Together", "https://api.together.xyz/v1/"),
-        Preset("DeepSeek", "https://api.deepseek.com/v1/"),
+        Preset("Together AI", "https://api.together.ai/v1/"),
+        Preset("DeepSeek", "https://api.deepseek.com/"),
         Preset("Cerebras", "https://api.cerebras.ai/v1/"),
         Preset("Fireworks", "https://api.fireworks.ai/inference/v1/"),
         // The international platform; a key from the China platform (moonshot.cn) does not work here.

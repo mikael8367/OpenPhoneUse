@@ -125,7 +125,8 @@ data class AccountInfo(
         get() = when (mode) {
             AuthMode.CHATGPT -> if (chatGptSignedIn) tr("Signed in to ChatGPT", "ChatGPT 로그인됨") + (email?.let { " · $it" } ?: "") else tr("Sign-in needed", "로그인이 필요해요")
             AuthMode.API_KEY -> if (hasApiKey) tr("Using API key", "API 키 사용 중") else tr("Enter an API key", "API 키를 넣어 주세요")
-            AuthMode.CLAUDE, AuthMode.GROK, AuthMode.GEMINI -> ModelProviders.label(mode) + " · " +
+            AuthMode.CLAUDE, AuthMode.GROK, AuthMode.GEMINI, AuthMode.OPENROUTER, AuthMode.DEEPSEEK,
+            AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER -> ModelProviders.label(mode) + " · " +
                 if (hasApiKey) tr("Using API key", "API 키 사용 중") else tr("Enter an API key", "API 키를 넣어 주세요")
             AuthMode.COMPATIBLE -> ModelProviders.label(mode) + " · " + when {
                 compatibleBaseUrl.isBlank() -> tr("Enter the server address", "서버 주소를 넣어 주세요")
@@ -246,7 +247,7 @@ fun SettingsScreen(
                 // An OpenAI-compatible server has no default to follow: until one is picked there is nothing to show.
                 val modelValue = when {
                     model.isBlank() -> tr("Choose", "골라 주세요")
-                    modelAuto && account.mode != AuthMode.COMPATIBLE -> tr("Auto · ", "자동 · ") + modelDisplayName(model)
+                    modelAuto && ModelProviders.supportsAuto(account.mode) -> tr("Auto · ", "자동 · ") + modelDisplayName(model)
                     else -> modelDisplayName(model)
                 }
                 ValueRow(tr("Default model", "기본 모델"), modelValue, onClick = onOpenModelSheet, first = true)
@@ -659,6 +660,7 @@ private fun AboutDialog(initial: String, onSave: (String) -> Unit, onDismiss: ()
 }
 
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun AccountCard(
     settings: SettingsStore,
@@ -796,6 +798,27 @@ private fun AccountCard(
             account.mode,
             choose,
         )
+        Text(tr("More API providers", "Mais provedores com API"), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = c.textSub)
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (mode in ModelProviders.additionalModes) {
+                val selected = account.mode == mode
+                val chipShape = RoundedCornerShape(10.dp)
+                Text(
+                    ModelProviders.label(mode),
+                    Modifier
+                        .clip(chipShape)
+                        .background(if (selected) c.accentSoft else Color.Transparent)
+                        .border(1.dp, if (selected) c.accentBorder else c.inputBorder, chipShape)
+                        .selectable(selected = selected, role = Role.RadioButton) { choose(mode) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    fontSize = 13.5.sp,
+                    color = if (selected) c.accentText else c.text2,
+                )
+            }
+        }
         when (account.mode) {
             AuthMode.CHATGPT -> {
                 if (loginJob != null) {
@@ -904,7 +927,8 @@ private fun AccountCard(
                 error?.let { Text(it, fontSize = 12.5.sp, color = c.danger) }
             }
             AuthMode.COMPATIBLE -> CompatibleServerFields(settings, account, scope, onAccountChanged)
-            AuthMode.API_KEY, AuthMode.CLAUDE, AuthMode.GROK, AuthMode.GEMINI -> {
+            AuthMode.API_KEY, AuthMode.CLAUDE, AuthMode.GROK, AuthMode.GEMINI, AuthMode.OPENROUTER,
+            AuthMode.DEEPSEEK, AuthMode.GROQ, AuthMode.MISTRAL, AuthMode.TOGETHER -> {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val title = if (account.mode == AuthMode.API_KEY) tr("OpenAI API key", "OpenAI API 키") else ModelProviders.label(account.mode) + tr(" API key", " API 키")
                     Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text)

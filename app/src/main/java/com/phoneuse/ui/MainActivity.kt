@@ -443,7 +443,7 @@ private fun AppRoot(
         val base = ModelChoices(
             presets = ModelProviders.presets(mode), defaultModel = ModelProviders.defaultModel(mode),
             fastSupported = ModelProviders.supportsFast(mode),
-            autoSupported = mode != com.phoneuse.app.AuthMode.COMPATIBLE,
+            autoSupported = ModelProviders.supportsAuto(mode),
         )
         value = base
         // The plan sign-in lists the account's own models.
