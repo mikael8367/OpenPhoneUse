@@ -581,15 +581,22 @@ class ToolExecutor(
             "swipe" -> {
                 need(screenOrNull)
                 val duration = (args.int("duration_ms") ?: DEFAULT_SWIPE_MS).toLong()
+                if (duration !in 1L..10_000L) throw ArgException("duration_ms must be between 1 and 10000")
                 val x1 = args.requireInt("x1")
                 val y1 = args.requireInt("y1")
                 val x2 = args.requireInt("x2")
                 val y2 = args.requireInt("y2")
                 // A swipe that barely moves lands as a tap and is judged like one; a real swipe may be a slider
                 // ("밀어서 결제"), so its start element and container are judged, never the text around it.
-                val now = liveScreen(live)
+                val before = liveScreen(live)
                 val asTap = hypot((x2 - x1).toDouble(), (y2 - y1).toDouble()) < TAP_SLOP_PX
-                if (allowed(tool, pointTarget(x1, y1, now).index, now, args, x1 to y1, swipe = !asTap) == Gate.DENIED) return null
+                val gate = allowed(tool, pointTarget(x1, y1, before).index, before, args, x1 to y1, swipe = !asTap)
+                if (gate == Gate.DENIED) return null
+                val now = if (gate == Gate.PASSED) before else checkNotNull(lastRead).screen
+                if (now !== before && (!sameContact(x1, y1, before, now) || !sameContact(x2, y2, before, now))) {
+                    throw StaleTarget(now)
+                }
+                actedOn = now
                 if (!device.swipe(x1, y1, x2, y2, duration)) throw StepFail("$tool failed")
             }
             "pinch" -> {
@@ -599,8 +606,16 @@ class ToolExecutor(
                     "out" -> false
                     else -> throw ArgException("zoom must be in or out")
                 }
-                liveScreen(live)
-                if (!device.pinch(args.requireInt("x"), args.requireInt("y"), zoomIn)) throw StepFail("$tool failed")
+                val x = args.requireInt("x")
+                val y = args.requireInt("y")
+                val before = liveScreen(live)
+                val target = pointTarget(x, y, before)
+                val gate = allowed(tool, target.index, before, args, x to y)
+                if (gate == Gate.DENIED) return null
+                val now = if (gate == Gate.PASSED) before else checkNotNull(lastRead).screen
+                if (now !== before && !sameContact(x, y, before, now)) throw StaleTarget(now)
+                actedOn = now
+                if (!device.pinch(x, y, zoomIn)) throw StepFail("$tool failed")
             }
             in TWO_FINGER_TOOLS -> return twoFingerStep(tool, args, need(screenOrNull), live, seenInterruptions ?: device.interruptions())
             "press_key" -> {
@@ -919,9 +934,10 @@ class ToolExecutor(
         // The model's own declaration may add risk or clear a weak keyword hit; without one the keywords decide alone.
         val judgment = if (inlineRisk && !replaying && RiskJudge.judges(tool, screen.packageName)) RiskJudge.fromArgs(args) else null
         val cat = RiskCombine.combine(match, judgment) ?: return null
+        val multiTouch = tool in TWO_FINGER_TOOLS || tool == "pinch"
         val needsConfirm = when (cat) {
-            RiskCategory.SEND -> tool in TWO_FINGER_TOOLS || !userAuthorized(args, screen, index.takeIf { typed != null }, typed)
-            RiskCategory.DELETE -> tool in TWO_FINGER_TOOLS || !deleteSkips(judgment, label, context, name, screen.packageName)
+            RiskCategory.SEND -> multiTouch || !userAuthorized(args, screen, index.takeIf { typed != null }, typed)
+            RiskCategory.DELETE -> multiTouch || !deleteSkips(judgment, label, context, name, screen.packageName)
             else -> true
         }
         return if (needsConfirm) Confirmation(cat, cardControl(tool, name, context, typed), judgment?.effect) else null
