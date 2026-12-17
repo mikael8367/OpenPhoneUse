@@ -38,6 +38,8 @@ class Connectors(
     val google = GoogleAuth(http, store, now = now)
     private val googleApi = GoogleApi(http, token = { google.accessToken() })
     private val googleTools = GoogleTools(googleApi)
+    private val githubApi = GithubApi(http) { store.github.value?.token }
+    private val githubTools = GithubTools(githubApi)
     val registry = McpRegistry(clientFor = { server -> McpClient(http, server.url, token = { tokenFor(server.id) }) })
 
     /** This run's connector tools, or null when none is connected. Servers that do not answer are skipped. */
@@ -45,10 +47,11 @@ class Connectors(
         store.load()
         val servers = store.servers.value.filter { it.enabled }
         val googleOn = store.google.value?.connected == true
-        if (servers.isEmpty() && !googleOn) return null
+        val githubOn = store.github.value?.connected == true
+        if (servers.isEmpty() && !googleOn && !githubOn) return null
         val mcp = registry.tools(servers) { server, e -> log("MCP ${server.name}: ${e.message}") }
-        if (mcp.isEmpty() && !googleOn) return null
-        return RunTools(mcp, if (googleOn) googleTools else null)
+        if (mcp.isEmpty() && !googleOn && !githubOn) return null
+        return RunTools(mcp, if (googleOn) googleTools else null, if (githubOn) githubTools else null)
     }
 
     /** Adds a server (by URL, optionally a pasted bearer token) and checks it answers; returns its tool count. */
@@ -122,6 +125,21 @@ class Connectors(
         }
     }
 
+    /** Validate the PAT with GitHub before saving it into encrypted connector storage. */
+    suspend fun connectGithub(token: String) {
+        store.load()
+        val clean = token.trim()
+        require(clean.startsWith("github_pat_") || clean.startsWith("ghp_") || clean.startsWith("gho_")) {
+            tr("Enter a GitHub personal access token.", "GitHub 개인용 액세스 토큰을 입력해 주세요.")
+        }
+        val profile = GithubApi(http) { clean }.profile()
+        store.updateGithub { GithubConfig(clean, profile.login, profile.name) }
+    }
+
+    suspend fun disconnectGithub() {
+        store.updateGithub { null }
+    }
+
     /** The bearer for [serverId]: a pasted token, or the OAuth access token, refreshed when it is about to expire. */
     private suspend fun tokenFor(serverId: String): String? {
         val server = store.server(serverId) ?: return null
@@ -146,15 +164,22 @@ class Connectors(
     }
 
     /** One run's view: MCP tools by exposed name, plus the Google tools when connected. */
-    private inner class RunTools(mcp: List<ExposedTool>, private val google: GoogleTools?) : ConnectorTools {
+    private inner class RunTools(
+        mcp: List<ExposedTool>,
+        private val google: GoogleTools?,
+        private val github: GithubTools?,
+    ) : ConnectorTools {
         private val byName = mcp.associateBy { it.exposedName }
-        override val specs: List<ToolSpec> = mcp.map { it.spec } + google?.specs.orEmpty()
+        override val specs: List<ToolSpec> = mcp.map { it.spec } + google?.specs.orEmpty() + github?.specs.orEmpty()
 
-        override fun handles(name: String): Boolean = name in byName || (google != null && name in google.names)
+        override fun handles(name: String): Boolean =
+            name in byName || (google != null && name in google.names) || (github != null && name in github.names)
 
         override suspend fun call(name: String, args: JsonObject, gate: UserGate): ToolResult {
             byName[name]?.let { return callMcp(it, args, gate) }
-            return google?.call(name, args, gate) ?: fail("unknown tool $name")
+            if (google != null && name in google.names) return google.call(name, args, gate)
+            if (github != null && name in github.names) return github.call(name, args, gate)
+            return fail("unknown tool $name")
         }
 
         private suspend fun callMcp(tool: ExposedTool, args: JsonObject, gate: UserGate): ToolResult {
