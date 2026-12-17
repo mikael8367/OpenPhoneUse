@@ -37,6 +37,9 @@ class ConfirmPolicyGate(
         else -> true
     }
 
+    /** Bypasses optional confirmation preferences for connector writes that must always ask the user. */
+    suspend fun confirmRequired(category: RiskCategory, summary: String): Boolean = inner.confirm(category, summary)
+
     override suspend fun ask(question: String, options: List<String>): String = inner.ask(question, options)
 
     override suspend fun handToUser(reason: String) = inner.handToUser(reason)
