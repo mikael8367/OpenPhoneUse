@@ -155,6 +155,44 @@ class ConnectorsTest {
         assertTrue(methods.isEmpty())
     }
 
+    @Test fun connectedGithubToolsAreAddedToTheCurrentAiRun() = runBlocking {
+        val s = store()
+        s.updateGithub { GithubConfig("github_pat_example_never_real", "mikael", "Mikael") }
+        val connectors = Connectors(OkHttpClient(), s)
+        val tools = connectors.forRun()!!
+        assertTrue(tools.handles("github_account"))
+        assertTrue(tools.handles("github_list_repositories"))
+        assertTrue(tools.handles("github_read_file"))
+        assertTrue(tools.handles("github_write_file"))
+
+        val gate = FakeUserGate().apply { confirmResult = false }
+        val args = JsonObject(
+            mapOf(
+                "repository" to JsonPrimitive("mikael8367/OpenPhoneUse"),
+                "path" to JsonPrimitive("README.md"),
+                "content" to JsonPrimitive("replacement"),
+                "message" to JsonPrimitive("test"),
+            ),
+        )
+        val result = tools.call("github_write_file", args, gate)
+        assertEquals(ActionFact.Declined, result.fact)
+        assertTrue(result.output, result.output.contains("no GitHub change"))
+        assertEquals(RiskCategory.CHANGE, gate.confirms.single().first)
+    }
+
+    @Test fun githubTokenIsEncryptedByTheConnectorStoreAndRedactedFromToString() = runBlocking {
+        val s = store()
+        s.updateGithub { GithubConfig("github_pat_private_value", "mikael", "Mikael") }
+        assertEquals("github_connector", secrets.keys.single())
+        assertFalse(s.github.value.toString().contains("github_pat_private_value"))
+        val restored = store()
+        restored.load()
+        assertEquals("mikael", restored.github.value!!.login)
+        assertEquals("github_pat_private_value", restored.github.value!!.token)
+        restored.updateGithub { null }
+        assertTrue(secrets.isEmpty())
+    }
+
     @Test fun storeRoundTripsThroughTheSecrets() = runBlocking {
         val a = store()
         a.updateServers { listOf(McpServer("1", "notion", "https://mcp.notion.com/mcp", preset = "notion", token = "t0k3n")) }
