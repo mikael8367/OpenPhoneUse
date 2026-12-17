@@ -60,7 +60,7 @@ class SqliteMemoryStore(private val db: ChatDb) : MemoryStore, AppTipStore, AppR
     override suspend fun add(memory: NewMemory): AddResult {
         val text = MemoryStore.clean(memory.text)
         require(text.isNotEmpty()) { "empty memory" }
-        MemorySecrets.check(memory.text)
+        MemorySecrets.check(memory.text, memory.origin, memory.date, memory.due)
         return write { w ->
             val now = System.currentTimeMillis()
             val same = w.rawQuery(
