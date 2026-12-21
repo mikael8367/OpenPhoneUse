@@ -720,7 +720,10 @@ private fun AccountCard(
             manualCallbackText = ""
             manualCallbackSending = false
             manualCallbackError = null
-        } else if (loginStage == com.phoneuse.auth.PlanLoginStage.APP_RESUMED_WITHOUT_CALLBACK) {
+        } else if (
+            loginStage == com.phoneuse.auth.PlanLoginStage.APP_RESUMED_WITHOUT_CALLBACK ||
+            loginStage == com.phoneuse.auth.PlanLoginStage.CALLBACK_STATE_REJECTED
+        ) {
             manualCallbackAvailable = true
         } else if (loginStage == com.phoneuse.auth.PlanLoginStage.WAITING_FOR_CALLBACK) {
             delay(10_000)
@@ -879,16 +882,18 @@ private fun AccountCard(
                         )
                         PuButton(tr("Cancel", "취소"), { loginJob?.cancel() }, kind = ButtonKind.OUTLINE, height = 40.dp, radius = 12.dp, fontSize = 14)
                     }
-                    if (manualCallbackAvailable && loginStage in setOf(
-                            com.phoneuse.auth.PlanLoginStage.WAITING_FOR_CALLBACK,
-                            com.phoneuse.auth.PlanLoginStage.APP_RESUMED_WITHOUT_CALLBACK,
-                        )
-                    ) {
+                    if (manualCallbackAvailable && loginStage?.canOfferManualCallbackRecovery == true) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 tr(
-                                    "If the browser shows an error at 127.0.0.1, a VPN or proxy may be blocking the callback. Copy the full browser address and paste it here.",
-                                    "브라우저에서 127.0.0.1 오류가 보이면 VPN이나 프록시가 로그인을 막고 있을 수 있어요. 브라우저 주소 전체를 복사해 여기에 붙여 넣으세요.",
+                                    if (loginStage == com.phoneuse.auth.PlanLoginStage.CALLBACK_STATE_REJECTED)
+                                        "This callback belongs to a different sign-in attempt. If the current sign-in is still open in the browser, paste its callback address here. Otherwise, cancel and start a new sign-in."
+                                    else
+                                        "If the browser shows an error at 127.0.0.1, a VPN or proxy may be blocking the callback. Copy the full browser address and paste it here.",
+                                    if (loginStage == com.phoneuse.auth.PlanLoginStage.CALLBACK_STATE_REJECTED)
+                                        "이 반환 주소는 현재 로그인 시도와 일치하지 않아요. 현재 로그인 화면이 브라우저에 열려 있다면 그 주소를 여기에 붙여 넣으세요. 그렇지 않으면 취소하고 새 로그인을 시작하세요."
+                                    else
+                                        "브라우저에서 127.0.0.1 오류가 보이면 VPN이나 프록시가 로그인을 막고 있을 수 있어요. 브라우저 주소 전체를 복사해 여기에 붙여 넣으세요.",
                                 ),
                                 fontSize = 12.5.sp,
                                 lineHeight = 17.sp,
