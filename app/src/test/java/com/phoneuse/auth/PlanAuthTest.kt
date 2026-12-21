@@ -123,6 +123,12 @@ class PlanAuthTest {
 
     private fun query(url: String) = url.toHttpUrl().let { u -> u.queryParameterNames.associateWith { u.queryParameter(it) } }
 
+    @Test fun aStateMismatchKeepsManualCallbackRecoveryAvailable() {
+        assertTrue(PlanLoginStage.CALLBACK_STATE_REJECTED.canOfferManualCallbackRecovery)
+        assertTrue(PlanLoginStage.APP_RESUMED_WITHOUT_CALLBACK.canOfferManualCallbackRecovery)
+        assertFalse(PlanLoginStage.CALLBACK_ACCEPTED.canOfferManualCallbackRecovery)
+    }
+
     @Test fun firstSignInRegistersTheAppAndLaterOnesReuseTheIssuedId() {
         val first = query(PlanConfig.authorizeUrl(null, "urn:uuid:h", "http://127.0.0.1:1455/auth/callback", Pkce.generate(), "s", "n"))
         assertTrue(PlanConfig.authorizeUrl(null, "h", "r", Pkce.generate(), "s", "n").startsWith("https://auth.openai.com/api/accounts/authorize?"))

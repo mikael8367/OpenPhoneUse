@@ -588,7 +588,10 @@ enum class PlanLoginStage {
     CALLBACK_TIMED_OUT,
     CALLBACK_RECEIVED,
     EXCHANGING_CODE,
-    SAVING_SESSION,
+    SAVING_SESSION;
+
+    val canOfferManualCallbackRecovery: Boolean
+        get() = this == WAITING_FOR_CALLBACK || this == APP_RESUMED_WITHOUT_CALLBACK || this == CALLBACK_STATE_REJECTED
 }
 
 class PlanLogin(
