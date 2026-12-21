@@ -49,4 +49,31 @@ class ModelRetryMessageTest {
             Lang.korean = before
         }
     }
+
+    @Test fun tpmRateLimitFromSseUsesServerResetAndIsNotRetriedForHours() {
+        val error = ModelException(
+            null,
+            "Rate limit reached for gpt-6-luna: tokens per min (TPM). Please try again in 13h19m37.92s.",
+            code = "rate_limit_exceeded",
+        )
+        assertEquals(true, ModelRetry.rateLimit(error))
+        assertEquals(false, ModelRetry.shouldRetry(error, 0))
+        val before = Lang.korean
+        Lang.korean = false
+        try {
+            assertEquals(
+                "The model's token rate limit was reached. Try again in 13h 19m 38s, or switch models. The conversation context is now kept smaller to reduce token use.",
+                ModelRetry.message(error),
+            )
+        } finally {
+            Lang.korean = before
+        }
+    }
+
+    @Test fun shortTpmRateLimitCanUseNormalBackoff() {
+        val error = ModelException(null, "Rate limit reached. Please try again in 3s.", code = "rate_limit_exceeded")
+        assertEquals(true, ModelRetry.rateLimit(error))
+        assertEquals(true, ModelRetry.shouldRetry(error, 0))
+        assertEquals(3_000L, ModelRetry.retryWaitMs(error))
+    }
 }
