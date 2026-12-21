@@ -850,7 +850,9 @@ class AgentLoop(
         }
 
         /** Default [inputBudgetChars]. */
-        const val INPUT_BUDGET_CHARS = 300_000
+        // Keep tool outputs and screen history bounded; the previous 300k-character cap could create
+        // 10k+ token requests repeatedly and exhaust a per-minute token budget during long agent runs.
+        const val INPUT_BUDGET_CHARS = 48_000
 
         /** A trim goes down to this share of the budget, so the next one is many steps away. */
         const val TRIM_TARGET = 0.6
