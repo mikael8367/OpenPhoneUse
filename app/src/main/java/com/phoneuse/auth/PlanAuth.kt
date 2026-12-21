@@ -611,6 +611,7 @@ class PlanLogin(
         consent: Boolean = false,
         idTokenHint: String? = null,
         onStage: (PlanLoginStage) -> Unit = {},
+        onManualCallbackReady: (PlanManualCallbackSubmitter?) -> Unit = {},
         openBrowser: (String) -> Unit,
     ): PlanTokens {
         var selected = account
@@ -621,7 +622,7 @@ class PlanLogin(
 
         while (true) {
             try {
-                return attempt(selected, keepConsent, keepIdTokenHint, account?.subject, onStage, openBrowser)
+                return attempt(selected, keepConsent, keepIdTokenHint, account?.subject, onStage, onManualCallbackReady, openBrowser)
             } catch (e: RejectedAuthorizationCode) {
                 if (retriedInvalidGrant) throw e.error
                 // The code is single-use and is never sent again. Keep the registration returned by the first callback.
@@ -652,7 +653,7 @@ class PlanLogin(
         }
     }
 
-    private suspend fun attempt(account: PlanRegistration?, consent: Boolean, idTokenHint: String?, expectedSubject: String?, onStage: (PlanLoginStage) -> Unit, openBrowser: (String) -> Unit): PlanTokens = coroutineScope {
+    private suspend fun attempt(account: PlanRegistration?, consent: Boolean, idTokenHint: String?, expectedSubject: String?, onStage: (PlanLoginStage) -> Unit, onManualCallbackReady: (PlanManualCallbackSubmitter?) -> Unit, openBrowser: (String) -> Unit): PlanTokens = coroutineScope {
         onStage(PlanLoginStage.PREPARING_CALLBACK)
         val hostId = store.hostId()
         val saved = account?.clientId
@@ -678,6 +679,7 @@ class PlanLogin(
             }
         }
         val redirect = "http://127.0.0.1:${server.localPort}/auth/callback"
+        onManualCallbackReady { pasted -> PlanCallbackRescue.deliver(pasted, redirect) }
         val callback = async(Dispatchers.IO) { server.awaitCallback(state) }
         try {
             onStage(PlanLoginStage.OPENING_BROWSER)
@@ -723,6 +725,7 @@ class PlanLogin(
             t
         } finally {
             // Cancelled first: closing the socket under a live wait would report that instead of the real failure.
+            onManualCallbackReady(null)
             callback.cancel()
             server.close()
         }
