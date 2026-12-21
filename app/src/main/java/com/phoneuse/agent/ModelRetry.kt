@@ -49,10 +49,10 @@ internal object ModelRetry {
 
     private fun parseRetryWait(message: String): Long? {
         val match = Regex(
-            """(?i)try\\s+again\\s+in\\s+((?:\\d+(?:\\.\\d+)?h)?(?:\\d+(?:\\.\\d+)?m)?(?:\\d+(?:\\.\\d+)?s)?)"""
+            """(?i)try\s+again\s+in\s+((?:\d+(?:\.\d+)?h)?(?:\d+(?:\.\d+)?m)?(?:\d+(?:\.\d+)?s)?)"""
         ).find(message) ?: return null
         val duration = match.groupValues[1]
-        val parts = Regex("""(\\d+(?:\\.\\d+)?)([hms])""", RegexOption.IGNORE_CASE)
+        val parts = Regex("""(\d+(?:\.\d+)?)([hms])""", RegexOption.IGNORE_CASE)
             .findAll(duration).associate { it.groupValues[2].lowercase() to it.groupValues[1].toDouble() }
         if (parts.isEmpty()) return null
         val millis = ((parts["h"] ?: 0.0) * 3_600_000.0 +
