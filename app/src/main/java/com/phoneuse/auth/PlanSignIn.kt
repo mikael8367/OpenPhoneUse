@@ -36,6 +36,8 @@ internal object PlanSignIn {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val status = MutableStateFlow<SignInState>(SignInState.Idle)
     val state = status.asStateFlow()
+    private val manualCallback = MutableStateFlow<PlanManualCallbackSubmitter?>(null)
+    val manualCallbackSubmitter = manualCallback.asStateFlow()
     private var job: Job? = null
     private var host = WeakReference<Activity>(null)
     private var browserOpen = false
@@ -65,6 +67,7 @@ internal object PlanSignIn {
     fun start(chosen: PlanRegistration?, consent: Boolean) {
         if (job != null) return
         val app = host.get()?.applicationContext ?: return
+        manualCallback.value = null
         status.value = SignInState.Waiting
         val next = scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -79,7 +82,12 @@ internal object PlanSignIn {
                     status.value = SignInState.Verifying
                     closeBrowser()
                 })
-                val signed = login.login(selected, consent, current?.idToken) { url ->
+                val signed = login.login(
+                    selected,
+                    consent,
+                    current?.idToken,
+                    onManualCallbackReady = { manualCallback.value = it },
+                ) { url ->
                     status.value = SignInState.Waiting
                     openBrowser(url)
                 }
@@ -93,6 +101,7 @@ internal object PlanSignIn {
             } catch (_: Exception) {
                 status.value = SignInState.Failed(failure())
             } finally {
+                manualCallback.value = null
                 closeBrowser()
                 job = null
                 try {

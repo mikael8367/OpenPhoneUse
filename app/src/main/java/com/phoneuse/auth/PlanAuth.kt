@@ -495,12 +495,12 @@ class PlanLogin(
      * user goes through the browser a second time, and the result must still be the [account] they chose.
      * A sign-in it replaces keeps working until then; see [endsWith] for when its session is revoked afterwards.
      */
-    suspend fun login(account: PlanRegistration? = null, consent: Boolean = false, idTokenHint: String? = null, openBrowser: (String) -> Unit): PlanTokens = try {
-        attempt(account, consent, idTokenHint, account?.subject, openBrowser)
+    suspend fun login(account: PlanRegistration? = null, consent: Boolean = false, idTokenHint: String? = null, onManualCallbackReady: (PlanManualCallbackSubmitter?) -> Unit = {}, openBrowser: (String) -> Unit): PlanTokens = try {
+        attempt(account, consent, idTokenHint, account?.subject, onManualCallbackReady, openBrowser)
     } catch (e: AuthException) {
         if (account == null || e.code != INVALID_CLIENT) throw e
         store.forgetRegistration(account.clientId)
-        attempt(null, false, null, account.subject, openBrowser)
+        attempt(null, false, null, account.subject, onManualCallbackReady, openBrowser)
     }
 
     /** Binds the loopback. Only the port may vary, and only for a later sign-in: a first registration stays on [port]. */
@@ -514,7 +514,7 @@ class PlanLogin(
         }
     }
 
-    private suspend fun attempt(account: PlanRegistration?, consent: Boolean, idTokenHint: String?, expectedSubject: String?, openBrowser: (String) -> Unit): PlanTokens = coroutineScope {
+    private suspend fun attempt(account: PlanRegistration?, consent: Boolean, idTokenHint: String?, expectedSubject: String?, onManualCallbackReady: (PlanManualCallbackSubmitter?) -> Unit, openBrowser: (String) -> Unit): PlanTokens = coroutineScope {
         val hostId = store.hostId()
         val saved = account?.clientId
         val pkce = Pkce.generate()
@@ -522,6 +522,7 @@ class PlanLogin(
         val nonce = Pkce.state()
         val server = openLoopback(returning = account != null)
         val redirect = "http://127.0.0.1:${server.localPort}/auth/callback"
+        onManualCallbackReady { pasted -> PlanCallbackRescue.deliver(pasted, redirect) }
         val callback = async(Dispatchers.IO) { server.awaitCallback(state) }
         try {
             openBrowser(PlanConfig.authorizeUrl(saved, hostId, redirect, pkce, state, nonce, idTokenHint, account?.email, consent))
@@ -562,6 +563,7 @@ class PlanLogin(
             t
         } finally {
             // Cancelled first: closing the socket under a live wait would report that instead of the real failure.
+            onManualCallbackReady(null)
             callback.cancel()
             server.close()
         }

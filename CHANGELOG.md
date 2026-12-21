@@ -4,6 +4,9 @@ All notable changes to OpenPhoneUse are listed here, newest first. The format fo
 
 ## [Unreleased]
 
+### Fixed
+- ChatGPT sign-in can be completed by pasting the browser's full loopback callback URL when a VPN or proxy blocks the automatic redirect. (#34)
+
 ## [1.0.0-beta.1] - 2026-12-20
 
 A pre-release of 1.0.0 for testing and feedback. It brings together everything planned for 1.0.0 so far. Expect rough edges; please report them on GitHub. The main download stays 0.0.10 until 1.0.0 is published.

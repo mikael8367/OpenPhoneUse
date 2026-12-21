@@ -48,6 +48,7 @@ import com.phoneuse.ui.theme.PuDialog
 import com.phoneuse.ui.theme.pu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -64,8 +65,13 @@ internal fun ChatGptSignInSection(settings: SettingsStore, http: OkHttpClient, a
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val login by PlanSignIn.state.collectAsState()
+    val manualCallbackSubmitter by PlanSignIn.manualCallbackSubmitter.collectAsState()
     val busy = login == SignInState.Waiting || login == SignInState.Verifying
     var error by remember { mutableStateOf<String?>(null) }
+    var manualCallbackAvailable by remember { mutableStateOf(false) }
+    var manualCallbackText by remember { mutableStateOf("") }
+    var manualCallbackSending by remember { mutableStateOf(false) }
+    var manualCallbackError by remember { mutableStateOf<String?>(null) }
     var signingOut by remember { mutableStateOf(false) }
     var planWelcome by rememberSaveable { mutableStateOf(false) }
     val planStore = remember(settings) { SettingsPlanStore(settings) }
@@ -81,6 +87,17 @@ internal fun ChatGptSignInSection(settings: SettingsStore, http: OkHttpClient, a
     val startSignIn: (PlanRegistration?, Boolean) -> Unit = { chosen, consent ->
         error = null
         PlanSignIn.start(chosen, consent)
+    }
+    LaunchedEffect(login) {
+        if (login == SignInState.Waiting) {
+            delay(10_000)
+            if (PlanSignIn.state.value == SignInState.Waiting) manualCallbackAvailable = true
+        } else {
+            manualCallbackAvailable = false
+            manualCallbackText = ""
+            manualCallbackSending = false
+            manualCallbackError = null
+        }
     }
     var wasSignedIn by remember { mutableStateOf(account.chatGptSignedIn && account.planEnabled) }
     LaunchedEffect(account.chatGptSignedIn, account.planEnabled) {
@@ -99,16 +116,57 @@ internal fun ChatGptSignInSection(settings: SettingsStore, http: OkHttpClient, a
     }
 
     when {
-        busy -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Spinner()
-            Spacer(Modifier.width(10.dp))
+        busy -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val waiting = login == SignInState.Waiting
-            Text(
-                if (waiting) tr("Waiting for browser approval. Use the same phone profile for both apps.", "브라우저 승인을 기다리고 있어요. 앱과 브라우저를 같은 프로필에서 열어 주세요.")
-                else tr("Verifying your sign-in…", "로그인을 확인하고 있어요…"),
-                Modifier.weight(1f), fontSize = 13.sp, lineHeight = 18.sp, color = c.text2,
-            )
-            if (waiting) ChipButton(tr("Cancel", "취소"), PlanSignIn::cancel)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spinner()
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    if (waiting) tr("Waiting for browser approval. Use the same phone profile for both apps.", "브라우저 승인을 기다리고 있어요. 앱과 브라우저를 같은 프로필에서 열어 주세요.")
+                    else tr("Verifying your sign-in…", "로그인을 확인하고 있어요…"),
+                    Modifier.weight(1f), fontSize = 13.sp, lineHeight = 18.sp, color = c.text2,
+                )
+                if (waiting) ChipButton(tr("Cancel", "취소"), PlanSignIn::cancel)
+            }
+            if (waiting && manualCallbackAvailable) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmallBody(tr(
+                        "If the browser shows an error at 127.0.0.1, a VPN or proxy may be blocking the callback. Copy the full browser address and paste it here.",
+                        "브라우저에서 127.0.0.1 오류가 보이면 VPN이나 프록시가 로그인을 막고 있을 수 있어요. 브라우저 주소 전체를 복사해 여기에 붙여 넣으세요.",
+                    ))
+                    FieldBox(
+                        manualCallbackText,
+                        { manualCallbackText = it.take(4_096); manualCallbackError = null },
+                        tr("Paste the callback URL", "로그인 반환 주소 붙여 넣기"),
+                        tr("Paste the callback URL", "로그인 반환 주소 붙여 넣기"),
+                        keyboard = KeyboardType.Uri,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChipButton(
+                            if (manualCallbackSending) tr("Continuing…", "계속 중…") else tr("Continue", "계속"),
+                            {
+                                val pasted = manualCallbackText.trim()
+                                manualCallbackText = ""
+                                manualCallbackError = null
+                                manualCallbackSending = true
+                                scope.launch {
+                                    val accepted = runCatching { manualCallbackSubmitter?.invoke(pasted) == true }.getOrDefault(false)
+                                    manualCallbackSending = false
+                                    if (!accepted && PlanSignIn.state.value == SignInState.Waiting) {
+                                        manualCallbackError = tr(
+                                            "That address was not accepted. Paste the full callback address from the browser and try again.",
+                                            "주소를 확인하지 못했어요. 브라우저의 로그인 반환 주소 전체를 붙여 넣고 다시 시도해 주세요.",
+                                        )
+                                    }
+                                }
+                            },
+                            kind = ChipKind.PRIMARY,
+                            enabled = manualCallbackText.isNotBlank() && manualCallbackSubmitter != null && !manualCallbackSending,
+                        )
+                        manualCallbackError?.let { SmallBody(it, c.danger) }
+                    }
+                }
+            }
         }
         account.chatGptSignedIn -> {
             CardTitle(account.email ?: tr("ChatGPT account", "ChatGPT 계정"))
