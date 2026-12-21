@@ -681,6 +681,11 @@ private fun AccountCard(
     var loginStage by remember { mutableStateOf<com.phoneuse.auth.PlanLoginStage?>(null) }
     var loginStartedAtResumeTick by remember { mutableStateOf(resumeTick) }
     var error by remember { mutableStateOf<String?>(null) }
+    var manualCallbackSubmitter by remember { mutableStateOf<com.phoneuse.auth.PlanManualCallbackSubmitter?>(null) }
+    var manualCallbackText by remember { mutableStateOf("") }
+    var manualCallbackAvailable by remember { mutableStateOf(false) }
+    var manualCallbackSending by remember { mutableStateOf(false) }
+    var manualCallbackError by remember { mutableStateOf<String?>(null) }
 
     // When the user returns from the browser without a callback, make that fact visible.
     // This is only a checkpoint: the listener keeps waiting and may still receive the callback.
@@ -709,6 +714,21 @@ private fun AccountCard(
         // Off the main thread: reading them decrypts with the Keystore.
         value = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { planStore.registrations() } }.getOrDefault(value)
     }
+    LaunchedEffect(loginJob, loginStage) {
+        if (loginJob == null) {
+            manualCallbackAvailable = false
+            manualCallbackText = ""
+            manualCallbackSending = false
+            manualCallbackError = null
+        } else if (loginStage == com.phoneuse.auth.PlanLoginStage.APP_RESUMED_WITHOUT_CALLBACK) {
+            manualCallbackAvailable = true
+        } else if (loginStage == com.phoneuse.auth.PlanLoginStage.WAITING_FOR_CALLBACK) {
+            delay(10_000)
+            if (loginJob?.isActive == true && loginStage == com.phoneuse.auth.PlanLoginStage.WAITING_FOR_CALLBACK) {
+                manualCallbackAvailable = true
+            }
+        }
+    }
     LaunchedEffect(account.mode) {
         keyText = settings.providerKey(account.mode).first()
         keySaved = false
@@ -720,6 +740,11 @@ private fun AccountCard(
     // [chosen] null registers a new account; [consent] asks the signed-in account for the plan permission again.
     val startSignIn: (com.phoneuse.auth.PlanRegistration?, Boolean) -> Unit = { chosen, consent ->
         error = null
+        manualCallbackSubmitter = null
+        manualCallbackText = ""
+        manualCallbackAvailable = false
+        manualCallbackSending = false
+        manualCallbackError = null
         loginStartedAtResumeTick = resumeTick
         loginStage = com.phoneuse.auth.PlanLoginStage.PREPARING_CALLBACK
         loginJob = scope.launch {
@@ -736,6 +761,13 @@ private fun AccountCard(
                             loginStage = stage
                         } else {
                             scope.launch(Dispatchers.Main.immediate) { loginStage = stage }
+                        }
+                    },
+                    onManualCallbackReady = { submitter ->
+                        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                            manualCallbackSubmitter = submitter
+                        } else {
+                            scope.launch(Dispatchers.Main.immediate) { manualCallbackSubmitter = submitter }
                         }
                     },
                 ) { url ->
@@ -846,6 +878,77 @@ private fun AccountCard(
                             color = c.text2,
                         )
                         PuButton(tr("Cancel", "취소"), { loginJob?.cancel() }, kind = ButtonKind.OUTLINE, height = 40.dp, radius = 12.dp, fontSize = 14)
+                    }
+                    if (manualCallbackAvailable && loginStage in setOf(
+                            com.phoneuse.auth.PlanLoginStage.WAITING_FOR_CALLBACK,
+                            com.phoneuse.auth.PlanLoginStage.APP_RESUMED_WITHOUT_CALLBACK,
+                        )
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                tr(
+                                    "If the browser shows an error at 127.0.0.1, a VPN or proxy may be blocking the callback. Copy the full browser address and paste it here.",
+                                    "브라우저에서 127.0.0.1 오류가 보이면 VPN이나 프록시가 로그인을 막고 있을 수 있어요. 브라우저 주소 전체를 복사해 여기에 붙여 넣으세요.",
+                                ),
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp,
+                                color = c.textSub,
+                            )
+                            val fieldShape = RoundedCornerShape(12.dp)
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 44.dp)
+                                    .clip(fieldShape)
+                                    .border(1.dp, c.inputBorder, fieldShape)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (manualCallbackText.isEmpty()) {
+                                    Text(tr("Paste the callback URL", "로그인 반환 주소 붙여 넣기"), fontSize = 13.sp, color = c.textSub)
+                                }
+                                BasicTextField(
+                                    manualCallbackText,
+                                    { manualCallbackText = it.take(4_096); manualCallbackError = null },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                                    textStyle = TextStyle(fontFamily = PlexSans, fontSize = 13.sp, color = c.text),
+                                    cursorBrush = SolidColor(c.accent),
+                                    modifier = Modifier.fillMaxWidth().semantics {
+                                        contentDescription = tr("Paste the callback URL", "로그인 반환 주소 붙여 넣기")
+                                    },
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PuButton(
+                                    tr("Continue", "계속"),
+                                    {
+                                        val pasted = manualCallbackText.trim()
+                                        val submit = manualCallbackSubmitter
+                                        manualCallbackText = ""
+                                        manualCallbackError = null
+                                        manualCallbackSending = true
+                                        scope.launch {
+                                            val accepted = runCatching { submit?.invoke(pasted) == true }.getOrDefault(false)
+                                            manualCallbackSending = false
+                                            if (!accepted && loginJob?.isActive == true) {
+                                                manualCallbackError = tr(
+                                                    "That address was not accepted. Paste the full callback address from the browser and try again.",
+                                                    "주소를 확인하지 못했어요. 브라우저의 로그인 반환 주소 전체를 붙여 넣고 다시 시도해 주세요.",
+                                                )
+                                            }
+                                        }
+                                    },
+                                    kind = ButtonKind.OUTLINE,
+                                    height = 40.dp,
+                                    radius = 12.dp,
+                                    enabled = manualCallbackText.isNotBlank() && manualCallbackSubmitter != null && !manualCallbackSending,
+                                    loading = manualCallbackSending,
+                                    fontSize = 14,
+                                )
+                                manualCallbackError?.let { Text(it, fontSize = 12.sp, color = c.danger) }
+                            }
+                        }
                     }
                 } else if (account.chatGptSignedIn) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
